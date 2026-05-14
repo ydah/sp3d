@@ -1,0 +1,70 @@
+BUNDLE = build/sp3d_all.rb
+SPINEL_BIN ?=
+VENDOR = $(strip $(SPINEL_BIN))
+ifeq ($(VENDOR),)
+VENDOR := $(strip $(shell \
+	if [ -x "vendor/spinel/spinel" ]; then \
+		echo "vendor/spinel/spinel"; \
+	elif [ -x "../spinel/spinel" ]; then \
+		echo "../spinel/spinel"; \
+	elif command -v spinel >/dev/null 2>&1; then \
+		command -v spinel; \
+	fi))
+endif
+COMPARE = ruby test/compare_ppm.rb
+CHECK_TOLERANCE = 0
+
+.PHONY: bundle native spinel-compile-check run test-cruby test-spinel compare-spheres validate-scenes test-suite full-check clean check-vendor
+
+check-vendor:
+	@if [ -z "$(VENDOR)" ]; then \
+		echo "Spinel binary not found: no executable 'spinel' in PATH, no vendor/spinel/spinel, and no ../spinel/spinel"; \
+		echo "Install Spinel and set SPINEL_BIN env, or prepare vendor/spinel as a submodule.";\
+		echo "  recommended: git submodule add https://github.com/matz/spinel vendor/spinel && (cd vendor/spinel && make deps && make)"; \
+		echo "  fallback: git clone https://github.com/matz/spinel ../spinel && (cd ../spinel && make deps && make)"; \
+		echo "  example: SPINEL_BIN=/path/to/spinel make full-check"; \
+		exit 2; \
+	fi
+	@echo "Using Spinel: $(VENDOR)"
+
+bundle:
+	ruby build/bundle.rb > $(BUNDLE)
+
+native: bundle check-vendor
+	$(VENDOR) $(BUNDLE) -o sp3d
+
+spinel-compile-check: bundle check-vendor
+	$(VENDOR) -c $(BUNDLE)
+
+run:
+	./sp3d render scenes/spheres.sp3d -o out/spheres.ppm
+
+test-cruby:
+	ruby $(BUNDLE) render scenes/spheres.sp3d -o out/cruby.ppm
+
+test-spinel: native
+	ruby $(BUNDLE) render scenes/spheres.sp3d -o out/cruby.ppm
+	./sp3d render scenes/spheres.sp3d -o out/spinel.ppm
+	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/cruby.ppm out/spinel.ppm
+
+compare-spheres:
+	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/cruby.ppm out/spinel.ppm
+
+validate-scenes:
+	ruby $(BUNDLE) validate scenes/spheres.sp3d
+	ruby $(BUNDLE) validate scenes/room.sp3d
+	ruby $(BUNDLE) validate scenes/triangles.sp3d
+
+test-suite:
+	ruby test/run_tests.rb
+
+full-check:
+	$(MAKE) bundle
+	$(MAKE) spinel-compile-check
+	$(MAKE) validate-scenes
+	$(MAKE) test-spinel
+	$(MAKE) compare-spheres
+
+clean:
+	rm -f $(BUNDLE) sp3d
+	rm -rf out

@@ -1,0 +1,42 @@
+# Spinel / build outputs
+/sp3d
+/sp3d_all.c
+/build/sp3d_all.rb
+/out/
+
+# Render outputs
+*.ppm
+
+# Local probes and temporary diagnostics
+/*probe*
+/*_test
+/*_test2
+/*_test3
+/*_test4
+/*_test5
+/*_test6
+/*_test7
+/*_test8
+/*_test9
+/*_output.txt
+/*_debug_*.txt
+/*_loaded.txt
+/*_called.txt
+/argv_dump.txt
+/cwd_probe.txt
+/out_sp_test.txt
+/rt_fileopen.txt
+/rt_systemtouch.txt
+/spindle_*.out
+/spindle_*.txt
+
+# C scratch files from investigation
+/a.c
+/hash_test.c
+/hash_test3.c
+/sp3d_arg_test.c
+/sp3d_probe.c
+/spinel_*.c
+
+# Local Spinel checkout should live outside this repo or be an explicit submodule.
+/vendor/spinel/

@@ -1,0 +1,10 @@
+camera 0 1.2 5 0 0 0 45
+background 0.03 0.04 0.06
+material red 0.95 0.15 0.15 lambert 1.0
+material blue 0.15 0.25 0.95 lambert 1.0
+material white 0.75 0.75 0.75 lambert 1.0
+light_point 3 4 2 1.0 1.0 1.0 30.0
+light_directional -0.5 -1.0 -0.4 0.8 0.8 0.8 1.1
+sphere -0.8 0.0 0 1 red
+sphere 1.0 0.2 -1.2 0.8 blue
+plane 0 1 0 0 -0.8 0 white

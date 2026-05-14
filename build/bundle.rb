@@ -1,0 +1,31 @@
+#!/usr/bin/env ruby
+
+files = [
+  "src/math/vec3.rb",
+  "src/render/ray.rb",
+  "src/render/camera.rb",
+  "src/render/image_buffer.rb",
+  "src/render/stats.rb",
+  "src/render/ppm_writer.rb",
+  "src/objects/material.rb",
+  "src/objects/light.rb",
+  "src/objects/sphere.rb",
+  "src/objects/plane.rb",
+  "src/objects/triangle.rb",
+  "src/scene/scene.rb",
+  "src/scene/scene_parser.rb",
+  "src/scene/scene_validator.rb",
+  "src/cli/arg_parse_result.rb",
+  "src/cli/arg_parser.rb",
+  "src/render/ray_renderer.rb",
+  "src/main.rb"
+]
+
+files.each do |path|
+  File.open(path, "r") do |io|
+    puts "# Begin #{path}"
+    puts io.read
+    puts "# End #{path}"
+    puts
+  end
+end

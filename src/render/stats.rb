@@ -1,0 +1,41 @@
+class RenderStats
+  attr_reader :rays, :intersections, :hit_count, :start_time, :end_time, :pixels
+
+  def initialize
+    @rays = 0
+    @intersections = 0
+    @hit_count = 0
+    @pixels = 0
+    @start_time = -1.0
+    @end_time = -1.0
+  end
+
+  def start
+    @start_time = Time.now.to_f
+  end
+
+  def finish
+    @end_time = Time.now.to_f
+  end
+
+  def elapsed
+    return 0.0 if @start_time < 0.0 || @end_time < 0.0
+    @end_time - @start_time
+  end
+
+  def record_ray
+    @rays += 1
+  end
+
+  def record_intersection
+    @intersections += 1
+  end
+
+  def record_hit
+    @hit_count += 1
+  end
+
+  def record_pixel
+    @pixels += 1
+  end
+end
