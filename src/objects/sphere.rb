@@ -7,8 +7,8 @@ class Sphere
     @center = Vec3.new(cx, cy, cz)
     @radius = radius.to_f
     @material_index = material_index.to_i
-    @last_hit_pos = nil
-    @last_hit_normal = nil
+    @last_hit_pos = Vec3.new(0.0, 0.0, 0.0)
+    @last_hit_normal = Vec3.new(0.0, 1.0, 0.0)
   end
 
   def intersect(ray)

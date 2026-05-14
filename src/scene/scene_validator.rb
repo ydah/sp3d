@@ -9,7 +9,7 @@ class SceneValidator
   DEFAULT_MAX_PLANES = 100_000
   DEFAULT_MAX_TRIANGLES = 1_000_000
   DEFAULT_MAX_LIGHTS = 1_024
-  DEFAULT_MAX_DEPTH = 1
+  DEFAULT_MAX_DEPTH = 8
 
   def validate(scene, options = {})
     @errors = ""
@@ -29,6 +29,7 @@ class SceneValidator
     allowed_max_depth = options.key?(:allowed_max_depth) ? options[:allowed_max_depth] : DEFAULT_MAX_DEPTH
 
     validate_runtime_limits(width, height, samples, max_depth, max_width, max_height, max_samples, allowed_max_depth)
+    validate_camera(scene)
     validate_materials(scene)
     validate_geometry(scene, max_spheres, max_planes, max_triangles)
     validate_lights(scene, max_lights)
@@ -83,18 +84,37 @@ class SceneValidator
       unless valid_color_component?(r) && valid_color_component?(g) && valid_color_component?(b)
         add_error("material #{name} color must be in 0.0..1.0")
       end
-      if kind != Material::KIND_LAMBERT
+      if kind != Material::KIND_LAMBERT && kind != Material::KIND_MIRROR
         add_error("unsupported material kind: #{kind}")
       end
       if roughness < 0.0
         add_error("material #{name} roughness must be >= 0")
       end
+      if roughness > 1.0
+        add_error("material #{name} roughness must be <= 1")
+      end
       i += 1
     end
   end
 
+  def validate_camera(scene)
+    if scene.camera.nil?
+      add_error("camera is missing")
+      return
+    end
+
+    camera = scene.camera
+    add_error("camera origin has invalid values") unless valid_vec3?(camera.origin)
+    add_error("camera target has invalid values") unless valid_vec3?(camera.target)
+    add_error("camera fov is invalid") unless finite_number?(camera.fov_deg)
+    add_error("camera fov must be greater than 0") if camera.fov_deg <= 0.0
+    add_error("camera fov must be less than 180") if camera.fov_deg >= 180.0
+
+    delta = camera.target.sub(camera.origin)
+    add_error("camera origin and target must differ") if delta.length2 <= 0.0
+  end
+
   def validate_geometry(scene, max_spheres, max_planes, max_triangles)
-    add_error("camera is missing") if scene.camera.nil?
     add_error("background values must be between 0.0 and 1.0") unless valid_color?(scene.background)
     add_error("objects are required (sphere/plane/triangle)") if scene.spheres.empty? && scene.planes.empty? && scene.triangles.empty?
 
@@ -133,6 +153,7 @@ class SceneValidator
       light = scene.point_lights[i]
       add_error("point light #{i} color invalid") unless valid_color?(light.color)
       add_error("point light #{i} power is invalid") unless finite_number?(light.power)
+      add_error("point light #{i} power must be >= 0") if light.power < 0.0
       i += 1
     end
 
@@ -141,6 +162,7 @@ class SceneValidator
       light = scene.directional_lights[i]
       add_error("directional light #{i} color invalid") unless valid_color?(light.color)
       add_error("directional light #{i} power is invalid") unless finite_number?(light.power)
+      add_error("directional light #{i} power must be >= 0") if light.power < 0.0
       add_error("directional light #{i} direction is zero vector") if light.direction.length2 <= 0.0
       i += 1
     end
@@ -173,14 +195,19 @@ class SceneValidator
     valid_color_component?(color.x) && valid_color_component?(color.y) && valid_color_component?(color.z)
   end
 
+  def valid_vec3?(vec)
+    finite_number?(vec.x) && finite_number?(vec.y) && finite_number?(vec.z)
+  end
+
   def valid_color_component?(value)
     value >= 0.0 && value <= 1.0
   end
 
   def finite_number?(value)
+    limit = 1.0e99
     return false unless value == value
-    return false if value == Float::INFINITY
-    return false if value == -Float::INFINITY
+    return false if value > limit
+    return false if value < -limit
     true
   end
 

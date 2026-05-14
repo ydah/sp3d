@@ -11,8 +11,8 @@ class Triangle
     e1 = @v1.sub(@v0)
     e2 = @v2.sub(@v0)
     @normal = e1.cross(e2).normalize
-    @last_hit_pos = nil
-    @last_hit_normal = nil
+    @last_hit_pos = Vec3.new(0.0, 0.0, 0.0)
+    @last_hit_normal = Vec3.new(0.0, 1.0, 0.0)
   end
 
   def intersect(ray)
