@@ -7,14 +7,17 @@
 - `.sp3d` scene format parser
 - CLI commands: `render`, `validate`, `bench`, `version`
 - sphere/plane/triangle intersections
-- pinhole camera
+- pinhole camera and depth of field
 - Lambert diffuse shading
-- mirror materials with bounded recursive reflections
+- Lambert, mirror, metal, glass, and emissive materials
 - hard and sampled soft shadows
 - sky gradient backgrounds
-- OBJ vertex/face subset import
-- lightweight triangle bounds culling
-- point light + directional light
+- OBJ/MTL import with `v`, `vt`, `vn`, `usemtl`, `mtllib`, polygon triangulation, and P3 PPM `map_Kd`
+- checker and P3 PPM textures
+- triangle BVH acceleration
+- point, directional, and rectangular area lights
+- exposure, gamma, Reinhard tone mapping, deterministic seed, and adaptive sampling
+- scene `lint` and `inspect`
 - P3 text PPM output, plus CRuby P6 binary PPM output
 
 ## CLI
@@ -22,7 +25,10 @@
 ```bash
 ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 1
 ruby build/sp3d_all.rb render scenes/reflections.sp3d -o out/reflections.ppm -w 800 -h 600 --samples 1 --max-depth 2 --shadow-samples 4
+ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced.ppm -w 800 -h 600 --samples 8 --max-depth 4 --shadow-samples 8 --tone-map reinhard --adaptive-threshold 0.01 --seed 42
 ruby build/sp3d_all.rb validate scenes/spheres.sp3d
+ruby build/sp3d_all.rb lint scenes/advanced.sp3d
+ruby build/sp3d_all.rb inspect scenes/advanced.sp3d
 ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --runs 5 --warmup 1
 ruby build/sp3d_all.rb version
 ```
@@ -37,23 +43,28 @@ ruby test/compare_ppm.rb --tolerance 5 --max-mismatch 10 --max-total-diff 1200 o
 ## Scene format (one line per command)
 
 ```
-camera px py pz tx ty tz fov
+camera px py pz tx ty tz fov [aperture focus_distance]
 background r g b
 sky top_r top_g top_b bottom_r bottom_g bottom_b
-material name r g b kind roughness [reflectivity]
+material name r g b kind roughness [reflectivity] [ior] [emission]
+texture_checker name r1 g1 b1 r2 g2 b2 scale
+texture_ppm name relative_p3_ppm_path scale
+material_texture material_name texture_name
 light_point x y z r g b power [radius]
 light_directional x y z r g b power
+light_area px py pz ux uy uz vx vy vz r g b power
 sphere x y z radius material_name
 plane nx ny nz px py pz material_name
 triangle x0 y0 z0 x1 y1 z1 x2 y2 z2 material_name
 include relative_scene_path
 preset studio
 preset sky_day
-mesh_obj relative_obj_path material_name scale tx ty tz
+mesh_obj relative_obj_path fallback_material_name scale tx ty tz
 ```
 
 Unknown commands or invalid arguments cause parse errors with line numbers.
-OBJ import supports `v` and `f` records and triangulates polygon faces with a fan.
+Material `kind` is `lambert`, `mirror`, `metal`, `glass`, or `emissive`.
+OBJ import supports `v`, `vt`, `vn`, `usemtl`, `mtllib`, and `f` records, and triangulates polygon faces with a fan. MTL `map_Kd` accepts text P3 PPM textures.
 
 ## Build (Spinel)
 
@@ -67,7 +78,7 @@ OBJ import supports `v` and `f` records and triangulates polygon faces with a fa
 ruby build/bundle.rb > build/sp3d_all.rb
 ```
 
-Material `kind` is `lambert` or `mirror`. `roughness` and `reflectivity` are `0.0..1.0`. If reflectivity is omitted for a mirror material, it defaults to `1.0 - roughness`.
+`roughness` and `reflectivity` are `0.0..1.0`. If reflectivity is omitted for mirror/metal, it defaults to `1.0 - roughness`. Glass defaults to IOR `1.5`. Emissive defaults to emission `1.0`.
 
 3. Compile:
 
@@ -125,6 +136,7 @@ SPINEL_BIN=../spinel/spinel make full-check
 - `scenes/triangles.sp3d`
 - `scenes/reflections.sp3d`
 - `scenes/mesh.sp3d`
+- `scenes/advanced.sp3d`
 
 ## Exit codes
 
