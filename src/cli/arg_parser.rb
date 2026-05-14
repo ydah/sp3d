@@ -5,6 +5,8 @@ class ArgParser
   MAX_WIDTH = 8192
   MAX_HEIGHT = 8192
   MAX_SAMPLES = 1024
+  MAX_BENCH_RUNS = 100
+  MAX_SHADOW_SAMPLES = 64
 
   def parse
     raise ArgParseError, "missing command" if ARGV.length == 0
@@ -51,6 +53,12 @@ class ArgParser
         i += 1
         raise ArgParseError, "-o/--output requires value" if i >= ARGV.length
         result.output = ARGV[i]
+      when "--format"
+        i += 1
+        raise ArgParseError, "--format requires value" if i >= ARGV.length
+        format = ARGV[i]
+        raise ArgParseError, "unsupported format: #{format}" unless format == "p3" || format == "p6"
+        result.output_format = format
       when "-w", "--width"
         i += 1
         raise ArgParseError, "-w/--width requires value" if i >= ARGV.length
@@ -73,6 +81,24 @@ class ArgParser
         i += 1
         raise ArgParseError, "--max-depth requires value" if i >= ARGV.length
         result.max_depth = parse_int(ARGV[i], "max-depth")
+      when "--shadow-samples"
+        i += 1
+        raise ArgParseError, "--shadow-samples requires value" if i >= ARGV.length
+        result.shadow_samples = parse_int(ARGV[i], "shadow-samples")
+        raise ArgParseError, "shadow-samples must be positive" if result.shadow_samples <= 0
+        raise ArgParseError, "shadow-samples too large" if result.shadow_samples > MAX_SHADOW_SAMPLES
+      when "--runs"
+        i += 1
+        raise ArgParseError, "--runs requires value" if i >= ARGV.length
+        result.bench_runs = parse_int(ARGV[i], "runs")
+        raise ArgParseError, "runs must be positive" if result.bench_runs <= 0
+        raise ArgParseError, "runs too large" if result.bench_runs > MAX_BENCH_RUNS
+      when "--warmup"
+        i += 1
+        raise ArgParseError, "--warmup requires value" if i >= ARGV.length
+        result.bench_warmups = parse_int(ARGV[i], "warmup")
+        raise ArgParseError, "warmup must be >= 0" if result.bench_warmups < 0
+        raise ArgParseError, "warmup too large" if result.bench_warmups > MAX_BENCH_RUNS
       when "--mode"
         i += 1
         raise ArgParseError, "--mode requires value" if i >= ARGV.length
@@ -94,15 +120,19 @@ class ArgParser
     <<~USAGE
       sp3d render SCENE_FILE [options]
         -o, --output PATH    output ppm file (default: out.ppm)
+        --format FORMAT      p3 or p6 (default: p3)
         -w, --width N        image width (default: 800)
         -h, --height N       image height (default: 600)
         --samples N          samples per pixel (default: 1)
         --max-depth N        max depth (default: 1)
+        --shadow-samples N   point light shadow samples (default: 1)
         --mode MODE          ray (default: ray)
         --stats              print rendering statistics
 
       sp3d validate SCENE_FILE
       sp3d bench SCENE_FILE [options]
+        --runs N             measured runs (default: 5)
+        --warmup N           warmup runs (default: 1)
       sp3d version
     USAGE
   end

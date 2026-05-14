@@ -49,8 +49,14 @@ class Main
         width: width,
         height: height,
         samples: samples,
-        max_depth: max_depth
+        max_depth: max_depth,
+        shadow_samples: args.shadow_samples
       )
+
+      if args.is_bench
+        run_bench(scene, width, height, samples, max_depth, args.mode, args.shadow_samples, args.bench_runs, args.bench_warmups)
+        exit(EXIT_SUCCESS)
+      end
 
       renderer = RayRenderer.new(
         scene,
@@ -59,18 +65,19 @@ class Main
         samples,
         max_depth,
         args.mode,
-        stats
+        stats,
+        args.shadow_samples
       )
 
       image = renderer.render
       if is_render
-        if !PPMWriter.write(image, output)
+        if !PPMWriter.write(image, output, args.output_format)
           puts("failed to write output: #{output}")
           exit(EXIT_OUTPUT_ERROR)
         end
       end
 
-      print_stats(renderer, args) if stats
+      print_stats(renderer, width, height, samples, max_depth, args.mode, args.shadow_samples) if stats
       exit(EXIT_SUCCESS)
     end
 
@@ -94,14 +101,88 @@ class Main
     exit(EXIT_RENDER_ERROR)
   end
 
-  def self.print_stats(renderer, args)
+  def self.run_bench(scene, width, height, samples, max_depth, mode, shadow_samples, runs, warmups)
+    i = 0
+    while i < warmups
+      renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, true, shadow_samples)
+      renderer.render
+      i += 1
+    end
+
+    sorted_times = []
+    elapsed_total = 0.0
+    elapsed_min = 1.0e100
+    elapsed_max = 0.0
+    total_rays = 0
+    total_primary = 0
+    total_secondary = 0
+    total_shadow = 0
+    total_intersections = 0
+    total_hits = 0
+    total_pixels = 0
+    i = 0
+    while i < runs
+      renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, true, shadow_samples)
+      renderer.render
+      run_stats = RenderStats.new
+      run_stats = renderer.stats
+      elapsed = run_stats.elapsed
+      elapsed_total += elapsed
+      elapsed_min = elapsed if elapsed < elapsed_min
+      elapsed_max = elapsed if elapsed > elapsed_max
+      sorted_times << elapsed
+      j = sorted_times.length - 1
+      while j > 0 && sorted_times[j - 1] > elapsed
+        sorted_times[j] = sorted_times[j - 1]
+        j -= 1
+      end
+      sorted_times[j] = elapsed
+      total_rays += run_stats.rays
+      total_primary += run_stats.primary_rays
+      total_secondary += run_stats.secondary_rays
+      total_shadow += run_stats.shadow_rays
+      total_intersections += run_stats.intersections
+      total_hits += run_stats.hit_count
+      total_pixels += width * height
+      i += 1
+    end
+
+    elapsed_avg = elapsed_total / runs.to_f
+    mid = sorted_times.length / 2
+    if sorted_times.length % 2 == 1
+      elapsed_median = sorted_times[mid]
+    else
+      elapsed_median = (sorted_times[mid - 1] + sorted_times[mid]) * 0.5
+    end
+    rays_per_sec = elapsed_total <= 0.0 ? 0.0 : (total_rays.to_f / elapsed_total)
+    intersections_per_ray = total_rays <= 0 ? 0.0 : (total_intersections.to_f / total_rays.to_f)
+
+    puts "bench_runs=#{runs}"
+    puts "warmup_runs=#{warmups}"
+    puts "size=#{width}x#{height}"
+    puts "samples=#{samples}"
+    puts "mode=#{mode}"
+    puts "max_depth=#{max_depth}"
+    puts "shadow_samples=#{shadow_samples}"
+    puts "elapsed_min=#{format_float(elapsed_min)}s"
+    puts "elapsed_avg=#{format_float(elapsed_avg)}s"
+    puts "elapsed_median=#{format_float(elapsed_median)}s"
+    puts "elapsed_max=#{format_float(elapsed_max)}s"
+    puts "rays=#{total_rays}"
+    puts "primary_rays=#{total_primary}"
+    puts "secondary_rays=#{total_secondary}"
+    puts "shadow_rays=#{total_shadow}"
+    puts "intersections=#{total_intersections}"
+    puts "hits=#{total_hits}"
+    puts "pixels=#{total_pixels}"
+    puts "intersections_per_ray=#{format_float(intersections_per_ray)}"
+    puts "ray_rate=#{format_float(rays_per_sec)}"
+  end
+
+  def self.print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples)
+    stats = RenderStats.new
     stats = renderer.stats
     elapsed = stats.elapsed
-    width = args.width
-    height = args.height
-    samples = args.samples
-    max_depth = args.max_depth
-    mode = args.mode
     area = width * height
     area_f = area.to_f
 
@@ -116,7 +197,11 @@ class Main
     puts "samples=#{samples}"
     puts "mode=#{mode}"
     puts "max_depth=#{max_depth}"
+    puts "shadow_samples=#{shadow_samples}"
     puts "rays=#{stats.rays}"
+    puts "primary_rays=#{stats.primary_rays}"
+    puts "secondary_rays=#{stats.secondary_rays}"
+    puts "shadow_rays=#{stats.shadow_rays}"
     puts "intersections=#{stats.intersections}"
     puts "hits=#{stats.hit_count}"
     puts "pixels=#{stats.pixels}"

@@ -1,8 +1,11 @@
 class RenderStats
-  attr_reader :rays, :intersections, :hit_count, :start_time, :end_time, :pixels
+  attr_reader :rays, :primary_rays, :secondary_rays, :shadow_rays, :intersections, :hit_count, :start_time, :end_time, :pixels
 
   def initialize
     @rays = 0
+    @primary_rays = 0
+    @secondary_rays = 0
+    @shadow_rays = 0
     @intersections = 0
     @hit_count = 0
     @pixels = 0
@@ -23,8 +26,17 @@ class RenderStats
     @end_time - @start_time
   end
 
-  def record_ray
+  def record_ray(depth)
     @rays += 1
+    if depth <= 0
+      @primary_rays += 1
+    else
+      @secondary_rays += 1
+    end
+  end
+
+  def record_shadow_ray
+    @shadow_rays += 1
   end
 
   def record_intersection

@@ -56,32 +56,61 @@ def parse_int(value, name)
 end
 
 def read_ppm(path)
-  text = File.read(path)
-  tokens = text.split
-  raise CompareError, "#{path}: invalid format" if tokens.empty?
+  bytes = File.binread(path).bytes
+  raise CompareError, "#{path}: invalid format" if bytes.empty?
 
-  magic = tokens.shift
-  raise CompareError, "#{path}: unsupported format: #{magic}" unless magic == "P3"
+  idx = 0
+  magic, idx = read_token(bytes, idx)
+  raise CompareError, "#{path}: unsupported format: #{magic}" unless magic == "P3" || magic == "P6"
 
-  width = tokens.shift.to_i
-  height = tokens.shift.to_i
-  maxval = tokens.shift.to_i
+  width_token, idx = read_token(bytes, idx)
+  height_token, idx = read_token(bytes, idx)
+  maxval_token, idx = read_token(bytes, idx)
+  width = width_token.to_i
+  height = height_token.to_i
+  maxval = maxval_token.to_i
   raise CompareError, "#{path}: invalid header" if width <= 0 || height <= 0 || maxval <= 0
 
   expected = width * height * 3
+  if magic == "P6"
+    idx += 1 while idx < bytes.length && whitespace_byte?(bytes[idx])
+    data = bytes[idx, expected]
+    raise CompareError, "#{path}: missing pixel data" if data.nil? || data.length < expected
+    return [width, height, maxval, data[0, expected]]
+  end
+
   data = []
   i = 0
   while i < expected
-    break if tokens.empty?
-    data << tokens.shift.to_i
+    token, idx = read_token(bytes, idx)
+    break if token.nil?
+    data << token.to_i
     i += 1
   end
-
   if data.length < expected
     raise CompareError, "#{path}: missing pixel data"
   end
 
   [width, height, maxval, data[0, expected]]
+end
+
+def read_token(bytes, idx)
+  idx += 1 while idx < bytes.length && whitespace_byte?(bytes[idx])
+  return [nil, idx] if idx >= bytes.length
+
+  if bytes[idx] == 35
+    idx += 1
+    idx += 1 while idx < bytes.length && bytes[idx] != 10
+    return read_token(bytes, idx)
+  end
+
+  start = idx
+  idx += 1 while idx < bytes.length && !whitespace_byte?(bytes[idx])
+  [bytes[start...idx].pack("C*"), idx]
+end
+
+def whitespace_byte?(byte)
+  byte == 9 || byte == 10 || byte == 13 || byte == 32
 end
 
 def compare_pixels(p1, p2, w, h, opts)

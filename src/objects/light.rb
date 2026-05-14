@@ -1,10 +1,11 @@
 class PointLight
-  attr_reader :position, :color, :power
+  attr_reader :position, :color, :power, :radius
 
-  def initialize(position, color, power)
+  def initialize(position, color, power, radius = 0.0)
     @position = position
     @color = color
     @power = power.to_f
+    @radius = radius.to_f
   end
 end
 

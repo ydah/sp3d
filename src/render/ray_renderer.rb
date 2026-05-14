@@ -4,7 +4,7 @@ class RayRenderer
   NO_HIT_T = 1.0e100
   RAY_BIAS = 1e-4
 
-  def initialize(scene, width, height, samples, max_depth, mode, _stats_enabled = false)
+  def initialize(scene, width, height, samples, max_depth, mode, _stats_enabled = false, shadow_samples = 1)
     @scene = scene
     @width = width.to_i
     @height = height.to_i
@@ -14,6 +14,8 @@ class RayRenderer
       @max_depth = 1
     end
     @mode = mode
+    @shadow_samples = shadow_samples.to_i
+    @shadow_samples = 1 if @shadow_samples < 1
     @stats = RenderStats.new
     @rng_state = 1_234_567_890
     @camera = scene.camera
@@ -64,7 +66,7 @@ class RayRenderer
   private
 
   def trace_ray(ray, depth)
-    @stats.record_ray
+    @stats.record_ray(depth)
     @trace_hit_t = NO_HIT_T
     @trace_hit_pos = Vec3.new(0.0, 0.0, 0.0)
     @trace_hit_normal = Vec3.new(0.0, 1.0, 0.0)
@@ -74,7 +76,7 @@ class RayRenderer
     trace_planes(ray)
     trace_triangles(ray)
 
-    return @scene.background if @trace_hit_material_index < 0
+    return background_for(ray) if @trace_hit_material_index < 0
 
     @stats.record_hit
     return shade(@trace_hit_pos, @trace_hit_normal, @trace_hit_material_index, ray, depth)
@@ -147,7 +149,7 @@ class RayRenderer
     return color if material_kind != Material::KIND_MIRROR
     return color if depth + 1 >= @max_depth
 
-    reflection_weight = 1.0 - @scene.material_roughness(material_index)
+    reflection_weight = @scene.material_reflectivity(material_index)
     reflection_weight = 0.0 if reflection_weight < 0.0
     reflection_weight = 1.0 if reflection_weight > 1.0
     return color if reflection_weight <= 0.0
@@ -165,7 +167,22 @@ class RayRenderer
     i = 0
     while i < lights.length
       light = lights[i]
-      to_light = light.position.sub(pos)
+      color = shade_one_point_light(pos, normal, material_color, color, light)
+      i += 1
+    end
+    color
+  end
+
+  def shade_one_point_light(pos, normal, material_color, color, light)
+    samples = @shadow_samples
+    samples = 1 if light.radius <= 0.0
+    i = 0
+    scale = 1.0 / samples.to_f
+    light_pos = Vec3.new(0.0, 0.0, 0.0)
+    to_light = Vec3.new(0.0, 0.0, 0.0)
+    while i < samples
+      light_pos = sample_light_position(light, i)
+      to_light = light_pos.sub(pos)
       distance2 = to_light.length2
       if distance2 > 0.0
         distance = Math.sqrt(distance2)
@@ -173,7 +190,7 @@ class RayRenderer
         ndotl = normal.dot(l)
         if ndotl > 0.0
           if !shadowed?(pos, normal, l, distance - RAY_BIAS)
-            light_color = material_color.mul_vec(light.color).mul_scalar(light.power * ndotl)
+            light_color = material_color.mul_vec(light.color).mul_scalar(light.power * ndotl * scale)
             color = color.add(light_color)
           end
         end
@@ -181,6 +198,22 @@ class RayRenderer
       i += 1
     end
     color
+  end
+
+  def sample_light_position(light, sample_index)
+    return light.position if light.radius <= 0.0
+    return light.position if @shadow_samples <= 1
+
+    side = 1
+    while side * side < @shadow_samples
+      side += 1
+    end
+    side = 1 if side < 1
+    sx = sample_index % side
+    sy = sample_index / side
+    fx = ((sx.to_f + 0.5) / side.to_f - 0.5) * 2.0
+    fy = ((sy.to_f + 0.5) / side.to_f - 0.5) * 2.0
+    light.position.add(Vec3.new(fx * light.radius, 0.0, fy * light.radius))
   end
 
   def shade_directional_lights(pos, normal, material_color, color)
@@ -204,6 +237,7 @@ class RayRenderer
   def shadowed?(pos, normal, dir, max_t)
     return false if max_t <= EPSILON
 
+    @stats.record_shadow_ray
     origin = offset_origin(pos, normal, dir)
     ray = Ray.new(origin, dir)
     return true if shadowed_by_spheres?(ray, max_t)
@@ -264,6 +298,14 @@ class RayRenderer
 
   def reflect(dir, normal)
     dir.sub(normal.mul_scalar(2.0 * dir.dot(normal)))
+  end
+
+  def background_for(ray)
+    return @scene.background if !@scene.sky_enabled
+    t = (ray.dir.y + 1.0) * 0.5
+    t = 0.0 if t < 0.0
+    t = 1.0 if t > 1.0
+    @scene.sky_bottom.mul_scalar(1.0 - t).add(@scene.sky_top.mul_scalar(t))
   end
 
   def gamma_correct(color)

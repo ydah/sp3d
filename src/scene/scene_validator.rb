@@ -18,6 +18,7 @@ class SceneValidator
     height = options[:height]
     samples = options[:samples]
     max_depth = options[:max_depth]
+    shadow_samples = options[:shadow_samples]
 
     max_width = options.key?(:max_width) ? options[:max_width] : DEFAULT_MAX_WIDTH
     max_height = options.key?(:max_height) ? options[:max_height] : DEFAULT_MAX_HEIGHT
@@ -28,7 +29,7 @@ class SceneValidator
     max_lights = options.key?(:max_lights) ? options[:max_lights] : DEFAULT_MAX_LIGHTS
     allowed_max_depth = options.key?(:allowed_max_depth) ? options[:allowed_max_depth] : DEFAULT_MAX_DEPTH
 
-    validate_runtime_limits(width, height, samples, max_depth, max_width, max_height, max_samples, allowed_max_depth)
+    validate_runtime_limits(width, height, samples, max_depth, shadow_samples, max_width, max_height, max_samples, allowed_max_depth)
     validate_camera(scene)
     validate_materials(scene)
     validate_geometry(scene, max_spheres, max_planes, max_triangles)
@@ -52,7 +53,7 @@ class SceneValidator
     end
   end
 
-  def validate_runtime_limits(width, height, samples, max_depth, max_width, max_height, max_samples, allowed_max_depth)
+  def validate_runtime_limits(width, height, samples, max_depth, shadow_samples, max_width, max_height, max_samples, allowed_max_depth)
     add_error("width exceeds limit: #{width} > #{max_width}") if width && width > max_width
     add_error("width must be greater than 0") if width && width <= 0
     add_error("height exceeds limit: #{height} > #{max_height}") if height && height > max_height
@@ -61,6 +62,8 @@ class SceneValidator
     add_error("samples must be greater than 0") if samples && samples <= 0
     add_error("max_depth exceeds limit: #{max_depth} > #{allowed_max_depth}") if max_depth && max_depth > allowed_max_depth
     add_error("max_depth must be greater than 0") if max_depth && max_depth <= 0
+    add_error("shadow_samples exceeds limit: #{shadow_samples} > 64") if shadow_samples && shadow_samples > 64
+    add_error("shadow_samples must be greater than 0") if shadow_samples && shadow_samples <= 0
   end
 
   def validate_materials(scene)
@@ -77,6 +80,7 @@ class SceneValidator
       b = scene.material_b(i)
       kind = scene.material_kind(i)
       roughness = scene.material_roughness(i)
+      reflectivity = scene.material_reflectivity(i)
 
       if !finite_number?(r) || !finite_number?(g) || !finite_number?(b)
         add_error("material #{name} has invalid color values")
@@ -92,6 +96,12 @@ class SceneValidator
       end
       if roughness > 1.0
         add_error("material #{name} roughness must be <= 1")
+      end
+      if reflectivity < 0.0
+        add_error("material #{name} reflectivity must be >= 0")
+      end
+      if reflectivity > 1.0
+        add_error("material #{name} reflectivity must be <= 1")
       end
       i += 1
     end
@@ -116,6 +126,10 @@ class SceneValidator
 
   def validate_geometry(scene, max_spheres, max_planes, max_triangles)
     add_error("background values must be between 0.0 and 1.0") unless valid_color?(scene.background)
+    if scene.sky_enabled
+      add_error("sky top values must be between 0.0 and 1.0") unless valid_color?(scene.sky_top)
+      add_error("sky bottom values must be between 0.0 and 1.0") unless valid_color?(scene.sky_bottom)
+    end
     add_error("objects are required (sphere/plane/triangle)") if scene.spheres.empty? && scene.planes.empty? && scene.triangles.empty?
 
     add_error("sphere count exceeds max_spheres: #{scene.spheres.length} > #{max_spheres}") if scene.spheres.length > max_spheres
@@ -154,6 +168,7 @@ class SceneValidator
       add_error("point light #{i} color invalid") unless valid_color?(light.color)
       add_error("point light #{i} power is invalid") unless finite_number?(light.power)
       add_error("point light #{i} power must be >= 0") if light.power < 0.0
+      add_error("point light #{i} radius must be >= 0") if light.radius < 0.0
       i += 1
     end
 

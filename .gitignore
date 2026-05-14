@@ -6,6 +6,7 @@
 
 # Render outputs
 *.ppm
+!/test/fixtures/*.ppm
 
 # Local probes and temporary diagnostics
 /*probe*

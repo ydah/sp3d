@@ -1,8 +1,9 @@
 #!/usr/bin/env ruby
 
 BIN = "ruby build/sp3d_all.rb"
-SCENES = ["scenes/spheres.sp3d", "scenes/room.sp3d", "scenes/triangles.sp3d", "scenes/reflections.sp3d"]
+SCENES = ["scenes/spheres.sp3d", "scenes/room.sp3d", "scenes/triangles.sp3d", "scenes/reflections.sp3d", "scenes/mesh.sp3d"]
 OUT = "/tmp/sp3d_out"
+FIXTURE = "test/fixtures/spheres_16x16.ppm"
 
 def run(cmd)
   status = system(cmd)
@@ -25,12 +26,16 @@ def reject_unsupported_mode
 end
 
 def render_and_compare
-  reference = "#{OUT}/spheres_ref.ppm"
+  reference = FIXTURE
   current = "#{OUT}/spheres_current.ppm"
   ensure_dir(OUT)
-  run("#{BIN} render scenes/spheres.sp3d -o #{reference} -w 64 -h 64 --samples 1")
-  run("#{BIN} render scenes/spheres.sp3d -o #{current} -w 64 -h 64 --samples 1")
+  raise "missing fixture: #{reference}" unless File.exist?(reference)
+  run("#{BIN} render scenes/spheres.sp3d -o #{current} -w 16 -h 16 --samples 1")
   run("ruby test/compare_ppm.rb --tolerance 0 #{reference} #{current}")
+
+  p6 = "#{OUT}/spheres_current.p6.ppm"
+  run("#{BIN} render scenes/spheres.sp3d -o #{p6} -w 16 -h 16 --samples 1 --format p6")
+  run("ruby test/compare_ppm.rb --tolerance 0 #{reference} #{p6}")
 end
 
 def unit_smoke
@@ -40,9 +45,18 @@ def unit_smoke
   raise "empty output" if data.empty?
 
   reflection = "#{OUT}/reflection.ppm"
-  run("#{BIN} render scenes/reflections.sp3d -o #{reflection} -w 16 -h 16 --samples 1 --max-depth 2")
+  run("#{BIN} render scenes/reflections.sp3d -o #{reflection} -w 16 -h 16 --samples 1 --max-depth 2 --shadow-samples 4")
   reflected = File.read(reflection)
   raise "empty reflection output" if reflected.empty?
+
+  mesh = "#{OUT}/mesh.ppm"
+  run("#{BIN} render scenes/mesh.sp3d -o #{mesh} -w 16 -h 16 --samples 1 --max-depth 2 --shadow-samples 4")
+  mesh_data = File.read(mesh)
+  raise "empty mesh output" if mesh_data.empty?
+end
+
+def bench_smoke
+  run("#{BIN} bench scenes/spheres.sp3d -w 8 -h 8 --runs 2 --warmup 1 --stats")
 end
 
 def ensure_dir(path)
@@ -58,6 +72,7 @@ def main
   reject_unsupported_mode
   render_and_compare
   unit_smoke
+  bench_smoke
   puts "all tests passed"
 end
 

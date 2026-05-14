@@ -58,6 +58,7 @@ validate-scenes:
 	ruby $(BUNDLE) validate scenes/room.sp3d
 	ruby $(BUNDLE) validate scenes/triangles.sp3d
 	ruby $(BUNDLE) validate scenes/reflections.sp3d
+	ruby $(BUNDLE) validate scenes/mesh.sp3d
 
 test-suite:
 	ruby test/run_tests.rb
