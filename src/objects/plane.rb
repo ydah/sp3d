@@ -1,7 +1,7 @@
 class Plane
   EPSILON = 1e-6
 
-  attr_reader :normal, :point, :material_index, :last_hit_pos, :last_hit_normal
+  attr_reader :normal, :point, :material_index, :last_hit_pos, :last_hit_normal, :last_hit_u, :last_hit_v
 
   def initialize(nx, ny, nz, px, py, pz, material_index)
     @normal = Vec3.new(nx, ny, nz).normalize
@@ -9,6 +9,8 @@ class Plane
     @material_index = material_index.to_i
     @last_hit_pos = Vec3.new(0.0, 0.0, 0.0)
     @last_hit_normal = Vec3.new(0.0, 1.0, 0.0)
+    @last_hit_u = 0.0
+    @last_hit_v = 0.0
   end
 
   def intersect(ray)
@@ -22,6 +24,8 @@ class Plane
     point = ray.point_at(t)
     @last_hit_pos = point
     @last_hit_normal = @normal
+    @last_hit_u = point.x
+    @last_hit_v = point.z
     t
   end
 end

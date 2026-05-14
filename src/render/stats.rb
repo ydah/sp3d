@@ -1,5 +1,5 @@
 class RenderStats
-  attr_reader :rays, :primary_rays, :secondary_rays, :shadow_rays, :intersections, :hit_count, :start_time, :end_time, :pixels
+  attr_reader :rays, :primary_rays, :secondary_rays, :shadow_rays, :intersections, :hit_count, :start_time, :end_time, :pixels, :samples, :bvh_node_tests, :bvh_leaf_tests
 
   def initialize
     @rays = 0
@@ -9,6 +9,9 @@ class RenderStats
     @intersections = 0
     @hit_count = 0
     @pixels = 0
+    @samples = 0
+    @bvh_node_tests = 0
+    @bvh_leaf_tests = 0
     @start_time = -1.0
     @end_time = -1.0
   end
@@ -49,5 +52,17 @@ class RenderStats
 
   def record_pixel
     @pixels += 1
+  end
+
+  def record_sample
+    @samples += 1
+  end
+
+  def record_bvh_node_test
+    @bvh_node_tests += 1
+  end
+
+  def record_bvh_leaf_test
+    @bvh_leaf_tests += 1
   end
 end

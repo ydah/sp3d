@@ -23,6 +23,10 @@ class Vec3
     Vec3.new(@x * other.x, @y * other.y, @z * other.z)
   end
 
+  def div_scalar(value)
+    Vec3.new(@x / value, @y / value, @z / value)
+  end
+
   def neg
     Vec3.new(-@x, -@y, -@z)
   end
@@ -56,6 +60,17 @@ class Vec3
 
   def clamp01
     Vec3.new(clamp01_scalar(@x), clamp01_scalar(@y), clamp01_scalar(@z))
+  end
+
+  def luminance
+    @x * 0.2126 + @y * 0.7152 + @z * 0.0722
+  end
+
+  def max_component
+    v = @x
+    v = @y if @y > v
+    v = @z if @z > v
+    v
   end
 
   def to_a

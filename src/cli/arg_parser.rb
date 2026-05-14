@@ -34,11 +34,13 @@ class ArgParser
       result.is_bench = !is_render
       i += 1
       result.stats = true if result.is_bench
-    elsif command == "validate"
+    elsif command == "validate" || command == "lint" || command == "inspect"
       if i >= ARGV.length
-        raise ArgParseError, "scene file is required for validate"
+        raise ArgParseError, "scene file is required for #{command}"
       end
       result.scene_file = ARGV[i]
+      result.is_lint = command == "lint"
+      result.is_inspect = command == "inspect"
       i += 1
     else
       raise ArgParseError, "unknown command: #{command}"
@@ -87,6 +89,31 @@ class ArgParser
         result.shadow_samples = parse_int(ARGV[i], "shadow-samples")
         raise ArgParseError, "shadow-samples must be positive" if result.shadow_samples <= 0
         raise ArgParseError, "shadow-samples too large" if result.shadow_samples > MAX_SHADOW_SAMPLES
+      when "--exposure"
+        i += 1
+        raise ArgParseError, "--exposure requires value" if i >= ARGV.length
+        result.exposure = parse_float(ARGV[i], "exposure")
+        raise ArgParseError, "exposure must be >= 0" if result.exposure < 0.0
+      when "--gamma"
+        i += 1
+        raise ArgParseError, "--gamma requires value" if i >= ARGV.length
+        result.gamma = parse_float(ARGV[i], "gamma")
+        raise ArgParseError, "gamma must be positive" if result.gamma <= 0.0
+      when "--tone-map"
+        i += 1
+        raise ArgParseError, "--tone-map requires value" if i >= ARGV.length
+        tone_map = ARGV[i]
+        raise ArgParseError, "unsupported tone-map: #{tone_map}" unless tone_map == "linear" || tone_map == "reinhard"
+        result.tone_map = tone_map
+      when "--seed"
+        i += 1
+        raise ArgParseError, "--seed requires value" if i >= ARGV.length
+        result.seed = parse_int(ARGV[i], "seed")
+      when "--adaptive-threshold"
+        i += 1
+        raise ArgParseError, "--adaptive-threshold requires value" if i >= ARGV.length
+        result.adaptive_threshold = parse_float(ARGV[i], "adaptive-threshold")
+        raise ArgParseError, "adaptive-threshold must be >= 0" if result.adaptive_threshold < 0.0
       when "--runs"
         i += 1
         raise ArgParseError, "--runs requires value" if i >= ARGV.length
@@ -126,10 +153,18 @@ class ArgParser
         --samples N          samples per pixel (default: 1)
         --max-depth N        max depth (default: 1)
         --shadow-samples N   point light shadow samples (default: 1)
+        --exposure N         linear exposure multiplier (default: 1.0)
+        --gamma N            gamma correction value (default: 2.2)
+        --tone-map MODE      linear or reinhard (default: linear)
+        --seed N             deterministic random seed
+        --adaptive-threshold N
+                            stop pixel sampling early when luminance range is below N
         --mode MODE          ray (default: ray)
         --stats              print rendering statistics
 
       sp3d validate SCENE_FILE
+      sp3d lint SCENE_FILE
+      sp3d inspect SCENE_FILE
       sp3d bench SCENE_FILE [options]
         --runs N             measured runs (default: 5)
         --warmup N           warmup runs (default: 1)
@@ -144,5 +179,13 @@ class ArgParser
       raise ArgParseError, "#{name} must be integer: #{value}"
     end
     value.to_i
+  end
+
+  def parse_float(value, name)
+    begin
+      Float(value)
+    rescue StandardError
+      raise ArgParseError, "#{name} must be number: #{value}"
+    end
   end
 end

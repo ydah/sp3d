@@ -1,0 +1,17 @@
+include common_materials.sp3d
+preset sky_day
+camera 0 1.2 5.0 0 0.35 -0.2 42 0.05 4.8
+background 0.03 0.04 0.06
+texture_checker floor_grid 0.72 0.72 0.72 0.18 0.20 0.24 3.0
+material floor 1.0 1.0 1.0 lambert 1.0
+material_texture floor floor_grid
+material glass_ball 0.84 0.95 1.0 glass 0.0 0.04 1.45
+material brushed_gold 1.0 0.78 0.32 metal 0.22 0.72
+material glow 1.0 0.65 0.25 emissive 0.0 0.0 1.0 1.8
+light_area 0 3.4 1.6 2.2 0 0 0 0 1.4 1.0 0.92 0.82 18.0
+light_point -2.4 2.5 2.0 0.6 0.75 1.0 4.0 0.2
+plane 0 1 0 0 -0.9 0 floor
+sphere -0.75 -0.2 -0.3 0.65 glass_ball
+sphere 0.95 -0.25 -0.8 0.55 brushed_gold
+sphere 0.0 0.8 -1.4 0.18 glow
+mesh_obj ../assets/meshes/textured_panel.obj matte_gray 0.9 0 -0.45 -1.65

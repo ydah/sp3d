@@ -1,7 +1,8 @@
 class Scene
   attr_accessor :camera, :background
-  attr_reader :spheres, :planes, :triangles, :point_lights, :directional_lights
+  attr_reader :spheres, :planes, :triangles, :point_lights, :directional_lights, :area_lights
   attr_reader :sky_enabled, :sky_top, :sky_bottom
+  attr_reader :triangle_bvh
 
   def initialize
     @camera = nil
@@ -12,19 +13,26 @@ class Scene
     @material_kinds = []
     @material_roughnesses = []
     @material_reflectivities = []
+    @material_iors = []
+    @material_emissions = []
+    @material_texture_indices = []
     @material_index_by_name = {}
+    @textures = []
+    @texture_index_by_name = {}
     @spheres = []
     @planes = []
     @triangles = []
     @point_lights = []
     @directional_lights = []
+    @area_lights = []
     @background = Vec3.new(0.0, 0.0, 0.0)
     @sky_enabled = false
     @sky_top = Vec3.new(0.0, 0.0, 0.0)
     @sky_bottom = Vec3.new(0.0, 0.0, 0.0)
+    @triangle_bvh = TriangleBvh.new(@triangles)
   end
 
-  def add_material(name, r, g, b, kind, roughness, reflectivity = 0.0)
+  def add_material(name, r, g, b, kind, roughness, reflectivity = 0.0, ior = 1.5, emission = 0.0)
     if @material_index_by_name.key?(name)
       raise "duplicate material: #{name}"
     end
@@ -36,6 +44,13 @@ class Scene
     @material_kinds << kind.to_i
     @material_roughnesses << roughness.to_f
     @material_reflectivities << reflectivity.to_f
+    @material_iors << ior.to_f
+    @material_emissions << emission.to_f
+    @material_texture_indices << -1
+  end
+
+  def has_material?(name)
+    @material_index_by_name.key?(name)
   end
 
   def material_index(name)
@@ -72,6 +87,18 @@ class Scene
     @material_reflectivities[index]
   end
 
+  def material_ior(index)
+    @material_iors[index]
+  end
+
+  def material_emission(index)
+    @material_emissions[index]
+  end
+
+  def material_texture_index(index)
+    @material_texture_indices[index]
+  end
+
   def material_color(index)
     Vec3.new(material_r(index), material_g(index), material_b(index))
   end
@@ -82,6 +109,36 @@ class Scene
 
   def materials
     @material_names
+  end
+
+  def add_texture(texture)
+    if @texture_index_by_name.key?(texture.name)
+      raise "duplicate texture: #{texture.name}"
+    end
+    @texture_index_by_name[texture.name] = @textures.length
+    @textures << texture
+  end
+
+  def texture_index(name)
+    idx = @texture_index_by_name[name]
+    return idx if !idx.nil?
+    -1
+  end
+
+  def texture(index)
+    @textures[index]
+  end
+
+  def texture_count
+    @textures.length
+  end
+
+  def set_material_texture(material_name, texture_name)
+    material = material_index(material_name)
+    raise "material not found: #{material_name}" if material < 0
+    texture = texture_index(texture_name)
+    raise "texture not found: #{texture_name}" if texture < 0
+    @material_texture_indices[material] = texture
   end
 
   def add_sphere(sphere)
@@ -104,6 +161,10 @@ class Scene
     @directional_lights << light
   end
 
+  def add_area_light(light)
+    @area_lights << light
+  end
+
   def set_sky(top, bottom)
     @sky_enabled = true
     @sky_top = top
@@ -112,5 +173,9 @@ class Scene
 
   def max_objects
     @spheres.length + @planes.length + @triangles.length
+  end
+
+  def build_acceleration
+    @triangle_bvh = TriangleBvh.new(@triangles)
   end
 end

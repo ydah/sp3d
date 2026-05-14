@@ -7,6 +7,7 @@
 # Render outputs
 *.ppm
 !/test/fixtures/*.ppm
+!/assets/textures/*.ppm
 
 # Local probes and temporary diagnostics
 /*probe*

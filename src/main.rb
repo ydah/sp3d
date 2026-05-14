@@ -24,11 +24,17 @@ class Main
       exit(EXIT_SUCCESS)
     end
 
-    if args.command == "validate"
+    if args.command == "validate" || args.command == "lint" || args.command == "inspect"
       scene_file = args.scene_file
       scene = SceneParser.new.parse(scene_file.to_s)
       SceneValidator.new.validate(scene)
-      puts "ok"
+      if args.command == "inspect"
+        print_scene_inspect(scene)
+      elsif args.command == "lint"
+        print_scene_lint(scene)
+      else
+        puts "ok"
+      end
       exit(EXIT_SUCCESS)
     end
 
@@ -50,11 +56,18 @@ class Main
         height: height,
         samples: samples,
         max_depth: max_depth,
-        shadow_samples: args.shadow_samples
+        shadow_samples: args.shadow_samples,
+        exposure: args.exposure,
+        gamma: args.gamma,
+        adaptive_threshold: args.adaptive_threshold
       )
 
       if args.is_bench
-        run_bench(scene, width, height, samples, max_depth, args.mode, args.shadow_samples, args.bench_runs, args.bench_warmups)
+        run_bench(
+          scene, width, height, samples, max_depth, args.mode, args.shadow_samples,
+          args.bench_runs, args.bench_warmups, args.exposure, args.gamma,
+          args.tone_map, args.seed, args.adaptive_threshold
+        )
         exit(EXIT_SUCCESS)
       end
 
@@ -66,7 +79,12 @@ class Main
         max_depth,
         args.mode,
         stats,
-        args.shadow_samples
+        args.shadow_samples,
+        args.exposure,
+        args.gamma,
+        args.tone_map,
+        args.seed,
+        args.adaptive_threshold
       )
 
       image = renderer.render
@@ -77,7 +95,7 @@ class Main
         end
       end
 
-      print_stats(renderer, width, height, samples, max_depth, args.mode, args.shadow_samples) if stats
+      print_stats(renderer, width, height, samples, max_depth, args.mode, args.shadow_samples, args.exposure, args.gamma, args.tone_map, args.adaptive_threshold) if stats
       exit(EXIT_SUCCESS)
     end
 
@@ -101,10 +119,10 @@ class Main
     exit(EXIT_RENDER_ERROR)
   end
 
-  def self.run_bench(scene, width, height, samples, max_depth, mode, shadow_samples, runs, warmups)
+  def self.run_bench(scene, width, height, samples, max_depth, mode, shadow_samples, runs, warmups, exposure, gamma, tone_map, seed, adaptive_threshold)
     i = 0
     while i < warmups
-      renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, true, shadow_samples)
+      renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, true, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold)
       renderer.render
       i += 1
     end
@@ -118,11 +136,14 @@ class Main
     total_secondary = 0
     total_shadow = 0
     total_intersections = 0
+    total_samples = 0
+    total_bvh_nodes = 0
+    total_bvh_leaves = 0
     total_hits = 0
     total_pixels = 0
     i = 0
     while i < runs
-      renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, true, shadow_samples)
+      renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, true, shadow_samples, exposure, gamma, tone_map, seed + i, adaptive_threshold)
       renderer.render
       run_stats = RenderStats.new
       run_stats = renderer.stats
@@ -142,6 +163,9 @@ class Main
       total_secondary += run_stats.secondary_rays
       total_shadow += run_stats.shadow_rays
       total_intersections += run_stats.intersections
+      total_samples += run_stats.samples
+      total_bvh_nodes += run_stats.bvh_node_tests
+      total_bvh_leaves += run_stats.bvh_leaf_tests
       total_hits += run_stats.hit_count
       total_pixels += width * height
       i += 1
@@ -164,6 +188,10 @@ class Main
     puts "mode=#{mode}"
     puts "max_depth=#{max_depth}"
     puts "shadow_samples=#{shadow_samples}"
+    puts "exposure=#{format_float(exposure)}"
+    puts "gamma=#{format_float(gamma)}"
+    puts "tone_map=#{tone_map}"
+    puts "adaptive_threshold=#{format_float(adaptive_threshold)}"
     puts "elapsed_min=#{format_float(elapsed_min)}s"
     puts "elapsed_avg=#{format_float(elapsed_avg)}s"
     puts "elapsed_median=#{format_float(elapsed_median)}s"
@@ -173,13 +201,16 @@ class Main
     puts "secondary_rays=#{total_secondary}"
     puts "shadow_rays=#{total_shadow}"
     puts "intersections=#{total_intersections}"
+    puts "samples_taken=#{total_samples}"
+    puts "bvh_node_tests=#{total_bvh_nodes}"
+    puts "bvh_leaf_tests=#{total_bvh_leaves}"
     puts "hits=#{total_hits}"
     puts "pixels=#{total_pixels}"
     puts "intersections_per_ray=#{format_float(intersections_per_ray)}"
     puts "ray_rate=#{format_float(rays_per_sec)}"
   end
 
-  def self.print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples)
+  def self.print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples, exposure, gamma, tone_map, adaptive_threshold)
     stats = RenderStats.new
     stats = renderer.stats
     elapsed = stats.elapsed
@@ -198,11 +229,18 @@ class Main
     puts "mode=#{mode}"
     puts "max_depth=#{max_depth}"
     puts "shadow_samples=#{shadow_samples}"
+    puts "exposure=#{format_float(exposure)}"
+    puts "gamma=#{format_float(gamma)}"
+    puts "tone_map=#{tone_map}"
+    puts "adaptive_threshold=#{format_float(adaptive_threshold)}"
     puts "rays=#{stats.rays}"
     puts "primary_rays=#{stats.primary_rays}"
     puts "secondary_rays=#{stats.secondary_rays}"
     puts "shadow_rays=#{stats.shadow_rays}"
     puts "intersections=#{stats.intersections}"
+    puts "samples_taken=#{stats.samples}"
+    puts "bvh_node_tests=#{stats.bvh_node_tests}"
+    puts "bvh_leaf_tests=#{stats.bvh_leaf_tests}"
     puts "hits=#{stats.hit_count}"
     puts "pixels=#{stats.pixels}"
     puts "elapsed=#{format_float(elapsed)}s"
@@ -216,6 +254,35 @@ class Main
 
   def self.format_float(v)
     sprintf("%.6f", v)
+  end
+
+  def self.print_scene_lint(scene)
+    puts "ok"
+    puts "materials=#{scene.material_count}"
+    puts "textures=#{scene.texture_count}"
+    puts "spheres=#{scene.spheres.length}"
+    puts "planes=#{scene.planes.length}"
+    puts "triangles=#{scene.triangles.length}"
+    puts "triangle_bvh_nodes=#{scene.triangle_bvh.node_count}"
+    puts "lights=#{scene.point_lights.length + scene.directional_lights.length + scene.area_lights.length}"
+  end
+
+  def self.print_scene_inspect(scene)
+    camera = scene.camera
+    puts "camera_origin=#{format_float(camera.origin.x)},#{format_float(camera.origin.y)},#{format_float(camera.origin.z)}"
+    puts "camera_target=#{format_float(camera.target.x)},#{format_float(camera.target.y)},#{format_float(camera.target.z)}"
+    puts "camera_fov=#{format_float(camera.fov_deg)}"
+    puts "camera_aperture=#{format_float(camera.aperture)}"
+    puts "camera_focus_distance=#{format_float(camera.focus_distance)}"
+    puts "materials=#{scene.material_count}"
+    puts "textures=#{scene.texture_count}"
+    puts "spheres=#{scene.spheres.length}"
+    puts "planes=#{scene.planes.length}"
+    puts "triangles=#{scene.triangles.length}"
+    puts "triangle_bvh_nodes=#{scene.triangle_bvh.node_count}"
+    puts "point_lights=#{scene.point_lights.length}"
+    puts "directional_lights=#{scene.directional_lights.length}"
+    puts "area_lights=#{scene.area_lights.length}"
   end
 
 end

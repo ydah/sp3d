@@ -4,7 +4,11 @@ class RayRenderer
   NO_HIT_T = 1.0e100
   RAY_BIAS = 1e-4
 
-  def initialize(scene, width, height, samples, max_depth, mode, _stats_enabled = false, shadow_samples = 1)
+  def initialize(
+    scene, width, height, samples, max_depth, mode, _stats_enabled = false,
+    shadow_samples = 1, exposure = 1.0, gamma = 2.2, tone_map = "linear",
+    seed = 1_234_567_890, adaptive_threshold = 0.0
+  )
     @scene = scene
     @width = width.to_i
     @height = height.to_i
@@ -16,9 +20,17 @@ class RayRenderer
     @mode = mode
     @shadow_samples = shadow_samples.to_i
     @shadow_samples = 1 if @shadow_samples < 1
+    @exposure = exposure.to_f
+    @gamma = gamma.to_f
+    @gamma = 2.2 if @gamma <= 0.0
+    @tone_map = tone_map.to_s
+    @adaptive_threshold = adaptive_threshold.to_f
+    @adaptive_threshold = 0.0 if @adaptive_threshold < 0.0
     @stats = RenderStats.new
-    @rng_state = 1_234_567_890
+    @rng_state = seed.to_i
+    @rng_state = 1_234_567_890 if @rng_state == 0
     @camera = scene.camera
+    @refract_ok = false
   end
 
   attr_reader :stats
@@ -35,6 +47,9 @@ class RayRenderer
       x = 0
       while x < @width
         color = Vec3.new(0.0, 0.0, 0.0)
+        sample_count = 0
+        min_lum = NO_HIT_T
+        max_lum = -NO_HIT_T
         s = 0
         while s < @samples
           if @samples == 1
@@ -44,14 +59,28 @@ class RayRenderer
             u = next_random
             v = next_random
           end
-          ray = @camera.generate_ray(x + u, y + v, @width, @height)
+
+          lens_u = 0.5
+          lens_v = 0.5
+          if @camera.aperture > 0.0
+            lens_u = next_random
+            lens_v = next_random
+          end
+
+          ray = @camera.generate_ray_sample(x + u, y + v, @width, @height, lens_u, lens_v)
           sample_color = trace_ray(ray, 0)
+          @stats.record_sample
           color = color.add(sample_color)
+          lum = sample_color.luminance
+          min_lum = lum if lum < min_lum
+          max_lum = lum if lum > max_lum
+          sample_count += 1
+          break if should_stop_adaptive?(sample_count, min_lum, max_lum)
           s += 1
         end
 
-        color = color.mul_scalar(1.0 / @samples)
-        color = gamma_correct(color)
+        color = color.mul_scalar(1.0 / sample_count.to_f)
+        color = finish_color(color)
         buffer.set_pixel(x, y, color.clamp01)
         @stats.record_pixel
         x += 1
@@ -65,12 +94,21 @@ class RayRenderer
 
   private
 
+  def should_stop_adaptive?(sample_count, min_lum, max_lum)
+    return false if @adaptive_threshold <= 0.0
+    return false if @samples <= 4
+    return false if sample_count < 4
+    (max_lum - min_lum) <= @adaptive_threshold
+  end
+
   def trace_ray(ray, depth)
     @stats.record_ray(depth)
     @trace_hit_t = NO_HIT_T
     @trace_hit_pos = Vec3.new(0.0, 0.0, 0.0)
     @trace_hit_normal = Vec3.new(0.0, 1.0, 0.0)
     @trace_hit_material_index = -1
+    @trace_hit_u = 0.0
+    @trace_hit_v = 0.0
 
     trace_spheres(ray)
     trace_planes(ray)
@@ -79,7 +117,7 @@ class RayRenderer
     return background_for(ray) if @trace_hit_material_index < 0
 
     @stats.record_hit
-    return shade(@trace_hit_pos, @trace_hit_normal, @trace_hit_material_index, ray, depth)
+    return shade(@trace_hit_pos, @trace_hit_normal, @trace_hit_material_index, ray, depth, @trace_hit_u, @trace_hit_v)
   end
 
   def trace_spheres(ray)
@@ -95,6 +133,8 @@ class RayRenderer
           @trace_hit_pos = obj.last_hit_pos
           @trace_hit_normal = obj.last_hit_normal
           @trace_hit_material_index = obj.material_index
+          @trace_hit_u = obj.last_hit_u
+          @trace_hit_v = obj.last_hit_v
         end
       end
       i += 1
@@ -114,6 +154,8 @@ class RayRenderer
           @trace_hit_pos = obj.last_hit_pos
           @trace_hit_normal = obj.last_hit_normal
           @trace_hit_material_index = obj.material_index
+          @trace_hit_u = obj.last_hit_u
+          @trace_hit_v = obj.last_hit_v
         end
       end
       i += 1
@@ -121,9 +163,37 @@ class RayRenderer
   end
 
   def trace_triangles(ray)
-    objects = @scene.triangles
-    i = 0
-    while i < objects.length
+    bvh = @scene.triangle_bvh
+    if bvh.ready?
+      trace_triangle_bvh(ray, bvh)
+      return
+    end
+    trace_triangle_range(ray, @scene.triangles, 0, @scene.triangles.length)
+  end
+
+  def trace_triangle_bvh(ray, bvh)
+    stack = []
+    stack << 0
+    while stack.length > 0
+      node_index = stack.pop
+      node = bvh.nodes[node_index]
+      @stats.record_bvh_node_test
+      if bvh.bounds_hit?(node, ray, @trace_hit_t)
+        if node.leaf?
+          @stats.record_bvh_leaf_test
+          trace_triangle_range(ray, bvh.triangles, node.first, node.count)
+        else
+          stack << node.left if node.left >= 0
+          stack << node.right if node.right >= 0
+        end
+      end
+    end
+  end
+
+  def trace_triangle_range(ray, objects, first, count)
+    i = first
+    last = first + count
+    while i < last
       obj = objects[i]
       @stats.record_intersection
       t = obj.intersect(ray)
@@ -133,33 +203,84 @@ class RayRenderer
           @trace_hit_pos = obj.last_hit_pos
           @trace_hit_normal = obj.last_hit_normal
           @trace_hit_material_index = obj.material_index
+          @trace_hit_u = obj.last_hit_u
+          @trace_hit_v = obj.last_hit_v
         end
       end
       i += 1
     end
   end
 
-  def shade(pos, normal, material_index, ray, depth)
-    material_color = @scene.material_color(material_index)
+  def shade(pos, normal, material_index, ray, depth, hit_u, hit_v)
+    material_kind = @scene.material_kind(material_index)
+    material_color = material_surface_color(material_index, hit_u, hit_v)
+    if material_kind == Material::KIND_EMISSIVE
+      return material_color.mul_scalar(@scene.material_emission(material_index))
+    end
+
     color = material_color.mul_scalar(AMBIENT)
     color = shade_point_lights(pos, normal, material_color, color)
+    color = shade_area_lights(pos, normal, material_color, color)
     color = shade_directional_lights(pos, normal, material_color, color)
 
-    material_kind = @scene.material_kind(material_index)
-    return color if material_kind != Material::KIND_MIRROR
+    if material_kind == Material::KIND_GLASS
+      return shade_glass(pos, normal, material_color, color, ray, material_index, depth)
+    end
+
+    if material_kind == Material::KIND_MIRROR || material_kind == Material::KIND_METAL
+      return shade_reflective(pos, normal, material_color, color, ray, material_index, depth)
+    end
+
+    color
+  end
+
+  def material_surface_color(material_index, hit_u, hit_v)
+    base = @scene.material_color(material_index)
+    texture_index = @scene.material_texture_index(material_index)
+    return base if texture_index < 0
+    texture_color = @scene.texture(texture_index).sample(hit_u, hit_v)
+    base.mul_vec(texture_color)
+  end
+
+  def shade_reflective(pos, normal, material_color, color, ray, material_index, depth)
     return color if depth + 1 >= @max_depth
 
-    reflection_weight = @scene.material_reflectivity(material_index)
-    reflection_weight = 0.0 if reflection_weight < 0.0
-    reflection_weight = 1.0 if reflection_weight > 1.0
+    reflection_weight = clamp01_scalar(@scene.material_reflectivity(material_index))
     return color if reflection_weight <= 0.0
 
+    roughness = @scene.material_roughness(material_index)
+    reflect_dir = roughen_direction(reflect(ray.dir, normal).normalize, roughness)
+    reflect_origin = offset_origin(pos, normal, reflect_dir)
+    reflected = trace_ray(Ray.new(reflect_origin, reflect_dir), depth + 1)
+    reflected = reflected.mul_vec(material_color)
+    diffuse_weight = 1.0 - reflection_weight
+
+    color.mul_scalar(diffuse_weight).add(reflected.mul_scalar(reflection_weight))
+  end
+
+  def shade_glass(pos, normal, material_color, color, ray, material_index, depth)
+    return color if depth + 1 >= @max_depth
+
+    ior = @scene.material_ior(material_index)
     reflect_dir = reflect(ray.dir, normal).normalize
     reflect_origin = offset_origin(pos, normal, reflect_dir)
     reflected = trace_ray(Ray.new(reflect_origin, reflect_dir), depth + 1)
-    diffuse_weight = 1.0 - reflection_weight
 
-    color.mul_scalar(diffuse_weight).add(reflected.mul_vec(material_color).mul_scalar(reflection_weight))
+    cosine = -ray.dir.dot(normal)
+    cosine = -cosine if cosine < 0.0
+    fresnel = fresnel_schlick(cosine, ior)
+    base_reflect = clamp01_scalar(@scene.material_reflectivity(material_index))
+    fresnel = fresnel + base_reflect * (1.0 - fresnel)
+    fresnel = clamp01_scalar(fresnel)
+
+    refract_dir = refract_direction(ray.dir, normal, ior)
+    if !@refract_ok
+      return reflected
+    end
+
+    refract_origin = offset_origin(pos, normal, refract_dir)
+    refracted = trace_ray(Ray.new(refract_origin, refract_dir), depth + 1).mul_vec(material_color)
+    color.mul_scalar(0.05).add(reflected.mul_scalar(fresnel)).add(refracted.mul_scalar(1.0 - fresnel))
   end
 
   def shade_point_lights(pos, normal, material_color, color)
@@ -178,8 +299,6 @@ class RayRenderer
     samples = 1 if light.radius <= 0.0
     i = 0
     scale = 1.0 / samples.to_f
-    light_pos = Vec3.new(0.0, 0.0, 0.0)
-    to_light = Vec3.new(0.0, 0.0, 0.0)
     while i < samples
       light_pos = sample_light_position(light, i)
       to_light = light_pos.sub(pos)
@@ -208,12 +327,58 @@ class RayRenderer
     while side * side < @shadow_samples
       side += 1
     end
-    side = 1 if side < 1
     sx = sample_index % side
     sy = sample_index / side
     fx = ((sx.to_f + 0.5) / side.to_f - 0.5) * 2.0
     fy = ((sy.to_f + 0.5) / side.to_f - 0.5) * 2.0
     light.position.add(Vec3.new(fx * light.radius, 0.0, fy * light.radius))
+  end
+
+  def shade_area_lights(pos, normal, material_color, color)
+    lights = @scene.area_lights
+    i = 0
+    while i < lights.length
+      light = lights[i]
+      color = shade_one_area_light(pos, normal, material_color, color, light)
+      i += 1
+    end
+    color
+  end
+
+  def shade_one_area_light(pos, normal, material_color, color, light)
+    samples = @shadow_samples
+    i = 0
+    scale = 1.0 / samples.to_f
+    while i < samples
+      light_pos = sample_area_light_position(light, i)
+      to_light = light_pos.sub(pos)
+      distance2 = to_light.length2
+      if distance2 > 0.0
+        distance = Math.sqrt(distance2)
+        l = to_light.mul_scalar(1.0 / distance)
+        ndotl = normal.dot(l)
+        if ndotl > 0.0
+          if !shadowed?(pos, normal, l, distance - RAY_BIAS)
+            light_color = material_color.mul_vec(light.color).mul_scalar(light.power * ndotl * scale)
+            color = color.add(light_color)
+          end
+        end
+      end
+      i += 1
+    end
+    color
+  end
+
+  def sample_area_light_position(light, sample_index)
+    side = 1
+    while side * side < @shadow_samples
+      side += 1
+    end
+    sx = sample_index % side
+    sy = sample_index / side
+    fx = ((sx.to_f + 0.5) / side.to_f - 0.5)
+    fy = ((sy.to_f + 0.5) / side.to_f - 0.5)
+    light.position.add(light.u_vec.mul_scalar(fx)).add(light.v_vec.mul_scalar(fy))
   end
 
   def shade_directional_lights(pos, normal, material_color, color)
@@ -275,9 +440,37 @@ class RayRenderer
   end
 
   def shadowed_by_triangles?(ray, max_t)
-    objects = @scene.triangles
-    i = 0
-    while i < objects.length
+    bvh = @scene.triangle_bvh
+    if bvh.ready?
+      return shadowed_by_triangle_bvh?(ray, bvh, max_t)
+    end
+    shadowed_by_triangle_range?(ray, @scene.triangles, 0, @scene.triangles.length, max_t)
+  end
+
+  def shadowed_by_triangle_bvh?(ray, bvh, max_t)
+    stack = []
+    stack << 0
+    while stack.length > 0
+      node_index = stack.pop
+      node = bvh.nodes[node_index]
+      @stats.record_bvh_node_test
+      if bvh.bounds_hit?(node, ray, max_t)
+        if node.leaf?
+          @stats.record_bvh_leaf_test
+          return true if shadowed_by_triangle_range?(ray, bvh.triangles, node.first, node.count, max_t)
+        else
+          stack << node.left if node.left >= 0
+          stack << node.right if node.right >= 0
+        end
+      end
+    end
+    false
+  end
+
+  def shadowed_by_triangle_range?(ray, objects, first, count, max_t)
+    i = first
+    last = first + count
+    while i < last
       @stats.record_intersection
       t = objects[i].intersect(ray)
       if t > EPSILON
@@ -300,6 +493,47 @@ class RayRenderer
     dir.sub(normal.mul_scalar(2.0 * dir.dot(normal)))
   end
 
+  def roughen_direction(dir, roughness)
+    return dir if roughness <= 0.0
+    jitter = Vec3.new(next_random * 2.0 - 1.0, next_random * 2.0 - 1.0, next_random * 2.0 - 1.0)
+    rough = roughness
+    rough = 1.0 if rough > 1.0
+    dir.add(jitter.mul_scalar(rough)).normalize
+  end
+
+  def refract_direction(dir, normal, ior)
+    cosi = clamp_scalar(dir.dot(normal), -1.0, 1.0)
+    etai = 1.0
+    etat = ior
+    n = normal
+    if cosi < 0.0
+      cosi = -cosi
+    else
+      tmp = etai
+      etai = etat
+      etat = tmp
+      n = normal.neg
+    end
+    eta = etai / etat
+    k = 1.0 - eta * eta * (1.0 - cosi * cosi)
+    if k < 0.0
+      @refract_ok = false
+      return Vec3.new(0.0, 0.0, 0.0)
+    end
+    @refract_ok = true
+    dir.mul_scalar(eta).add(n.mul_scalar(eta * cosi - Math.sqrt(k))).normalize
+  end
+
+  def fresnel_schlick(cosine, ior)
+    c = clamp01_scalar(cosine)
+    r0 = (1.0 - ior) / (1.0 + ior)
+    r0 = r0 * r0
+    m = 1.0 - c
+    m2 = m * m
+    m5 = m2 * m2 * m
+    r0 + (1.0 - r0) * m5
+  end
+
   def background_for(ray)
     return @scene.background if !@scene.sky_enabled
     t = (ray.dir.y + 1.0) * 0.5
@@ -308,8 +542,43 @@ class RayRenderer
     @scene.sky_bottom.mul_scalar(1.0 - t).add(@scene.sky_top.mul_scalar(t))
   end
 
+  def finish_color(color)
+    mapped = color.mul_scalar(@exposure)
+    if @tone_map == "reinhard"
+      mapped = Vec3.new(
+        mapped.x / (1.0 + mapped.x),
+        mapped.y / (1.0 + mapped.y),
+        mapped.z / (1.0 + mapped.z)
+      )
+    end
+    gamma_correct(mapped)
+  end
+
   def gamma_correct(color)
-    Vec3.new(Math.sqrt(color.x), Math.sqrt(color.y), Math.sqrt(color.z))
+    Vec3.new(
+      gamma_correct_value(color.x),
+      gamma_correct_value(color.y),
+      gamma_correct_value(color.z)
+    )
+  end
+
+  def gamma_correct_value(value)
+    return 0.0 if value <= 0.0
+    return value if @gamma == 1.0
+    if @gamma > 1.9 && @gamma < 2.1
+      return Math.sqrt(value)
+    end
+    Math.exp(Math.log(value) / @gamma)
+  end
+
+  def clamp01_scalar(value)
+    clamp_scalar(value, 0.0, 1.0)
+  end
+
+  def clamp_scalar(value, min_value, max_value)
+    return min_value if value < min_value
+    return max_value if value > max_value
+    value
   end
 
   def next_random

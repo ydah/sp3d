@@ -1,9 +1,17 @@
 class Triangle
   EPSILON = 1e-9
 
-  attr_reader :v0, :v1, :v2, :material_index, :last_hit_pos, :last_hit_normal
+  attr_reader :v0, :v1, :v2, :material_index, :last_hit_pos, :last_hit_normal, :last_hit_u, :last_hit_v
+  attr_reader :min_x, :min_y, :min_z, :max_x, :max_y, :max_z
 
-  def initialize(x0, y0, z0, x1, y1, z1, x2, y2, z2, material_index)
+  def initialize(
+    x0, y0, z0, x1, y1, z1, x2, y2, z2, material_index,
+    n0x = 0.0, n0y = 0.0, n0z = 0.0,
+    n1x = 0.0, n1y = 0.0, n1z = 0.0,
+    n2x = 0.0, n2y = 0.0, n2z = 0.0,
+    u0 = 0.0, v0 = 0.0, u1 = 0.0, v1 = 0.0, u2 = 0.0, v2 = 0.0,
+    has_vertex_normals = false, has_uv = false
+  )
     @v0 = Vec3.new(x0, y0, z0)
     @v1 = Vec3.new(x1, y1, z1)
     @v2 = Vec3.new(x2, y2, z2)
@@ -11,6 +19,20 @@ class Triangle
     e1 = @v1.sub(@v0)
     e2 = @v2.sub(@v0)
     @normal = e1.cross(e2).normalize
+    @n0 = Vec3.new(n0x, n0y, n0z).normalize
+    @n1 = Vec3.new(n1x, n1y, n1z).normalize
+    @n2 = Vec3.new(n2x, n2y, n2z).normalize
+    @uv0_u = u0.to_f
+    @uv0_v = v0.to_f
+    @uv1_u = u1.to_f
+    @uv1_v = v1.to_f
+    @uv2_u = u2.to_f
+    @uv2_v = v2.to_f
+    @has_vertex_normals = has_vertex_normals
+    @has_uv = has_uv
+    @centroid_x = (@v0.x + @v1.x + @v2.x) / 3.0
+    @centroid_y = (@v0.y + @v1.y + @v2.y) / 3.0
+    @centroid_z = (@v0.z + @v1.z + @v2.z) / 3.0
     @min_x = min3(@v0.x, @v1.x, @v2.x) - EPSILON
     @min_y = min3(@v0.y, @v1.y, @v2.y) - EPSILON
     @min_z = min3(@v0.z, @v1.z, @v2.z) - EPSILON
@@ -19,6 +41,8 @@ class Triangle
     @max_z = max3(@v0.z, @v1.z, @v2.z) + EPSILON
     @last_hit_pos = Vec3.new(0.0, 0.0, 0.0)
     @last_hit_normal = Vec3.new(0.0, 1.0, 0.0)
+    @last_hit_u = 0.0
+    @last_hit_v = 0.0
   end
 
   def intersect(ray)
@@ -39,13 +63,36 @@ class Triangle
     t = f * edge2.dot(q)
     return no_hit_t if t <= EPSILON
     point = ray.point_at(t)
+    w = 1.0 - u - v
     @last_hit_pos = point
-    @last_hit_normal = @normal
+    if @has_vertex_normals
+      interpolated = @n0.mul_scalar(w).add(@n1.mul_scalar(u)).add(@n2.mul_scalar(v)).normalize
+      if interpolated.length2 > 0.0
+        @last_hit_normal = interpolated
+      else
+        @last_hit_normal = @normal
+      end
+    else
+      @last_hit_normal = @normal
+    end
+    if @has_uv
+      @last_hit_u = @uv0_u * w + @uv1_u * u + @uv2_u * v
+      @last_hit_v = @uv0_v * w + @uv1_v * u + @uv2_v * v
+    else
+      @last_hit_u = u
+      @last_hit_v = v
+    end
     t
   end
 
   def normal
     @normal
+  end
+
+  def centroid_axis(axis)
+    return @centroid_x if axis == 0
+    return @centroid_y if axis == 1
+    @centroid_z
   end
 
   private

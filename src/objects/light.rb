@@ -18,3 +18,15 @@ class DirectionalLight
     @power = power.to_f
   end
 end
+
+class AreaLight
+  attr_reader :position, :u_vec, :v_vec, :color, :power
+
+  def initialize(position, u_vec, v_vec, color, power)
+    @position = position
+    @u_vec = u_vec
+    @v_vec = v_vec
+    @color = color
+    @power = power.to_f
+  end
+end

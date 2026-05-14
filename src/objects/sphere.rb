@@ -1,7 +1,7 @@
 class Sphere
   EPSILON = 1e-6
 
-  attr_reader :center, :radius, :material_index, :last_hit_pos, :last_hit_normal
+  attr_reader :center, :radius, :material_index, :last_hit_pos, :last_hit_normal, :last_hit_u, :last_hit_v
 
   def initialize(cx, cy, cz, radius, material_index)
     @center = Vec3.new(cx, cy, cz)
@@ -9,6 +9,8 @@ class Sphere
     @material_index = material_index.to_i
     @last_hit_pos = Vec3.new(0.0, 0.0, 0.0)
     @last_hit_normal = Vec3.new(0.0, 1.0, 0.0)
+    @last_hit_u = 0.0
+    @last_hit_v = 0.0
   end
 
   def intersect(ray)
@@ -29,6 +31,8 @@ class Sphere
     point = ray.point_at(t)
     @last_hit_pos = point
     @last_hit_normal = point.sub(@center).normalize
+    @last_hit_u = @last_hit_normal.x * 0.5 + 0.5
+    @last_hit_v = @last_hit_normal.z * 0.5 + 0.5
     t
   end
 end

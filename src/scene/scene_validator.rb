@@ -19,6 +19,9 @@ class SceneValidator
     samples = options[:samples]
     max_depth = options[:max_depth]
     shadow_samples = options[:shadow_samples]
+    exposure = options[:exposure]
+    gamma = options[:gamma]
+    adaptive_threshold = options[:adaptive_threshold]
 
     max_width = options.key?(:max_width) ? options[:max_width] : DEFAULT_MAX_WIDTH
     max_height = options.key?(:max_height) ? options[:max_height] : DEFAULT_MAX_HEIGHT
@@ -29,7 +32,7 @@ class SceneValidator
     max_lights = options.key?(:max_lights) ? options[:max_lights] : DEFAULT_MAX_LIGHTS
     allowed_max_depth = options.key?(:allowed_max_depth) ? options[:allowed_max_depth] : DEFAULT_MAX_DEPTH
 
-    validate_runtime_limits(width, height, samples, max_depth, shadow_samples, max_width, max_height, max_samples, allowed_max_depth)
+    validate_runtime_limits(width, height, samples, max_depth, shadow_samples, exposure, gamma, adaptive_threshold, max_width, max_height, max_samples, allowed_max_depth)
     validate_camera(scene)
     validate_materials(scene)
     validate_geometry(scene, max_spheres, max_planes, max_triangles)
@@ -53,7 +56,7 @@ class SceneValidator
     end
   end
 
-  def validate_runtime_limits(width, height, samples, max_depth, shadow_samples, max_width, max_height, max_samples, allowed_max_depth)
+  def validate_runtime_limits(width, height, samples, max_depth, shadow_samples, exposure, gamma, adaptive_threshold, max_width, max_height, max_samples, allowed_max_depth)
     add_error("width exceeds limit: #{width} > #{max_width}") if width && width > max_width
     add_error("width must be greater than 0") if width && width <= 0
     add_error("height exceeds limit: #{height} > #{max_height}") if height && height > max_height
@@ -64,6 +67,9 @@ class SceneValidator
     add_error("max_depth must be greater than 0") if max_depth && max_depth <= 0
     add_error("shadow_samples exceeds limit: #{shadow_samples} > 64") if shadow_samples && shadow_samples > 64
     add_error("shadow_samples must be greater than 0") if shadow_samples && shadow_samples <= 0
+    add_error("exposure must be >= 0") if exposure && exposure < 0.0
+    add_error("gamma must be greater than 0") if gamma && gamma <= 0.0
+    add_error("adaptive_threshold must be >= 0") if adaptive_threshold && adaptive_threshold < 0.0
   end
 
   def validate_materials(scene)
@@ -81,6 +87,9 @@ class SceneValidator
       kind = scene.material_kind(i)
       roughness = scene.material_roughness(i)
       reflectivity = scene.material_reflectivity(i)
+      ior = scene.material_ior(i)
+      emission = scene.material_emission(i)
+      texture_index = scene.material_texture_index(i)
 
       if !finite_number?(r) || !finite_number?(g) || !finite_number?(b)
         add_error("material #{name} has invalid color values")
@@ -88,7 +97,11 @@ class SceneValidator
       unless valid_color_component?(r) && valid_color_component?(g) && valid_color_component?(b)
         add_error("material #{name} color must be in 0.0..1.0")
       end
-      if kind != Material::KIND_LAMBERT && kind != Material::KIND_MIRROR
+      if kind != Material::KIND_LAMBERT &&
+          kind != Material::KIND_MIRROR &&
+          kind != Material::KIND_METAL &&
+          kind != Material::KIND_GLASS &&
+          kind != Material::KIND_EMISSIVE
         add_error("unsupported material kind: #{kind}")
       end
       if roughness < 0.0
@@ -102,6 +115,15 @@ class SceneValidator
       end
       if reflectivity > 1.0
         add_error("material #{name} reflectivity must be <= 1")
+      end
+      if ior <= 0.0
+        add_error("material #{name} ior must be greater than 0")
+      end
+      if emission < 0.0
+        add_error("material #{name} emission must be >= 0")
+      end
+      if texture_index >= scene.texture_count
+        add_error("material #{name} texture index out of range: #{texture_index}")
       end
       i += 1
     end
@@ -119,6 +141,8 @@ class SceneValidator
     add_error("camera fov is invalid") unless finite_number?(camera.fov_deg)
     add_error("camera fov must be greater than 0") if camera.fov_deg <= 0.0
     add_error("camera fov must be less than 180") if camera.fov_deg >= 180.0
+    add_error("camera aperture must be >= 0") if camera.aperture < 0.0
+    add_error("camera focus_distance must be greater than 0") if camera.focus_distance <= 0.0
 
     delta = camera.target.sub(camera.origin)
     add_error("camera origin and target must differ") if delta.length2 <= 0.0
@@ -159,7 +183,7 @@ class SceneValidator
   end
 
   def validate_lights(scene, max_lights)
-    total_lights = scene.point_lights.length + scene.directional_lights.length
+    total_lights = scene.point_lights.length + scene.directional_lights.length + scene.area_lights.length
     add_error("light count exceeds max_lights: #{total_lights} > #{max_lights}") if total_lights > max_lights
 
     i = 0
@@ -179,6 +203,17 @@ class SceneValidator
       add_error("directional light #{i} power is invalid") unless finite_number?(light.power)
       add_error("directional light #{i} power must be >= 0") if light.power < 0.0
       add_error("directional light #{i} direction is zero vector") if light.direction.length2 <= 0.0
+      i += 1
+    end
+
+    i = 0
+    while i < scene.area_lights.length
+      light = scene.area_lights[i]
+      add_error("area light #{i} color invalid") unless valid_color?(light.color)
+      add_error("area light #{i} power is invalid") unless finite_number?(light.power)
+      add_error("area light #{i} power must be >= 0") if light.power < 0.0
+      add_error("area light #{i} u_vec is zero vector") if light.u_vec.length2 <= 0.0
+      add_error("area light #{i} v_vec is zero vector") if light.v_vec.length2 <= 0.0
       i += 1
     end
   end

@@ -1,7 +1,7 @@
 #!/usr/bin/env ruby
 
 BIN = "ruby build/sp3d_all.rb"
-SCENES = ["scenes/spheres.sp3d", "scenes/room.sp3d", "scenes/triangles.sp3d", "scenes/reflections.sp3d", "scenes/mesh.sp3d"]
+SCENES = ["scenes/spheres.sp3d", "scenes/room.sp3d", "scenes/triangles.sp3d", "scenes/reflections.sp3d", "scenes/mesh.sp3d", "scenes/advanced.sp3d"]
 OUT = "/tmp/sp3d_out"
 FIXTURE = "test/fixtures/spheres_16x16.ppm"
 
@@ -53,6 +53,11 @@ def unit_smoke
   run("#{BIN} render scenes/mesh.sp3d -o #{mesh} -w 16 -h 16 --samples 1 --max-depth 2 --shadow-samples 4")
   mesh_data = File.read(mesh)
   raise "empty mesh output" if mesh_data.empty?
+
+  advanced = "#{OUT}/advanced.ppm"
+  run("#{BIN} render scenes/advanced.sp3d -o #{advanced} -w 16 -h 16 --samples 4 --max-depth 4 --shadow-samples 4 --tone-map reinhard --adaptive-threshold 0.01 --seed 42")
+  advanced_data = File.read(advanced)
+  raise "empty advanced output" if advanced_data.empty?
 end
 
 def bench_smoke

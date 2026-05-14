@@ -9,6 +9,7 @@ class SceneParser
     path = path.to_s
     scene = Scene.new
     parse_file_into(scene, path)
+    scene.build_acceleration
     scene
   end
 
@@ -47,15 +48,7 @@ class SceneParser
         expect_args!(cmd, path, line_no, arg_count, 1)
         apply_preset(scene, path, line_no, parts[1])
       when "camera"
-        expect_args!(cmd, path, line_no, arg_count, 7)
-        ox = parse_float(path, line_no, parts[1])
-        oy = parse_float(path, line_no, parts[2])
-        oz = parse_float(path, line_no, parts[3])
-        tx = parse_float(path, line_no, parts[4])
-        ty = parse_float(path, line_no, parts[5])
-        tz = parse_float(path, line_no, parts[6])
-        fov = parse_float(path, line_no, parts[7])
-        scene.camera = Camera.new(Vec3.new(ox, oy, oz), Vec3.new(tx, ty, tz), fov)
+        parse_camera(scene, path, line_no, parts, arg_count)
       when "background"
         expect_args!(cmd, path, line_no, arg_count, 3)
         scene.background = Vec3.new(
@@ -77,44 +70,25 @@ class SceneParser
         )
         scene.set_sky(top, bottom)
       when "material"
-        expect_args_range!(cmd, path, line_no, arg_count, 6, 7)
-        name = parts[1]
-        r = parse_float(path, line_no, parts[2])
-        g = parse_float(path, line_no, parts[3])
-        b = parse_float(path, line_no, parts[4])
-        kind_name = parts[5]
-        roughness = parse_float(path, line_no, parts[6])
-        kind = Material.kind_from_name(kind_name)
-        reflectivity = default_reflectivity(kind, roughness)
-        reflectivity = parse_float(path, line_no, parts[7]) if arg_count == 7
-        raise SceneParseError, "#{path}:#{line_no}: unknown material kind: #{kind_name}" if kind < 0
+        parse_material(scene, path, line_no, parts, arg_count)
+      when "texture_checker"
+        parse_texture_checker(scene, path, line_no, parts, arg_count)
+      when "texture_ppm"
+        expect_args!(cmd, path, line_no, arg_count, 3)
+        add_ppm_texture(scene, parts[1], resolve_path(path, parts[2]), parse_float(path, line_no, parts[3]), path, line_no)
+      when "material_texture"
+        expect_args!(cmd, path, line_no, arg_count, 2)
         begin
-          scene.add_material(name, r, g, b, kind, roughness, reflectivity)
+          scene.set_material_texture(parts[1], parts[2])
         rescue StandardError => e
           raise SceneParseError, "#{path}:#{line_no}: #{e.message}"
         end
       when "light_point"
-        expect_args_range!(cmd, path, line_no, arg_count, 7, 8)
-        px = parse_float(path, line_no, parts[1])
-        py = parse_float(path, line_no, parts[2])
-        pz = parse_float(path, line_no, parts[3])
-        lr = parse_float(path, line_no, parts[4])
-        lg = parse_float(path, line_no, parts[5])
-        lb = parse_float(path, line_no, parts[6])
-        power = parse_float(path, line_no, parts[7])
-        radius = 0.0
-        radius = parse_float(path, line_no, parts[8]) if arg_count == 8
-        scene.add_point_light(PointLight.new(Vec3.new(px, py, pz), Vec3.new(lr, lg, lb), power, radius))
+        parse_point_light(scene, path, line_no, parts, arg_count)
       when "light_directional"
-        expect_args!(cmd, path, line_no, arg_count, 7)
-        dx = parse_float(path, line_no, parts[1])
-        dy = parse_float(path, line_no, parts[2])
-        dz = parse_float(path, line_no, parts[3])
-        lr = parse_float(path, line_no, parts[4])
-        lg = parse_float(path, line_no, parts[5])
-        lb = parse_float(path, line_no, parts[6])
-        power = parse_float(path, line_no, parts[7])
-        scene.add_directional_light(DirectionalLight.new(Vec3.new(dx, dy, dz).normalize, Vec3.new(lr, lg, lb), power))
+        parse_directional_light(scene, path, line_no, parts, arg_count)
+      when "light_area"
+        parse_area_light(scene, path, line_no, parts, arg_count)
       when "sphere"
         expect_args!(cmd, path, line_no, arg_count, 5)
         cx = parse_float(path, line_no, parts[1])
@@ -136,19 +110,7 @@ class SceneParser
         raise SceneParseError, "#{path}:#{line_no}: material not found: #{parts[7]}" if material < 0
         scene.add_plane(Plane.new(nx, ny, nz, px, py, pz, material))
       when "triangle"
-        expect_args!(cmd, path, line_no, arg_count, 10)
-        x0 = parse_float(path, line_no, parts[1])
-        y0 = parse_float(path, line_no, parts[2])
-        z0 = parse_float(path, line_no, parts[3])
-        x1 = parse_float(path, line_no, parts[4])
-        y1 = parse_float(path, line_no, parts[5])
-        z1 = parse_float(path, line_no, parts[6])
-        x2 = parse_float(path, line_no, parts[7])
-        y2 = parse_float(path, line_no, parts[8])
-        z2 = parse_float(path, line_no, parts[9])
-        material = scene.material_index(parts[10])
-        raise SceneParseError, "#{path}:#{line_no}: material not found: #{parts[10]}" if material < 0
-        scene.add_triangle(Triangle.new(x0, y0, z0, x1, y1, z1, x2, y2, z2, material))
+        parse_triangle(scene, path, line_no, parts, arg_count)
       when "mesh_obj"
         expect_args!(cmd, path, line_no, arg_count, 6)
         obj_path = resolve_path(path, parts[1])
@@ -163,6 +125,118 @@ class SceneParser
         raise SceneParseError, "#{path}:#{line_no}: unknown command: #{cmd}"
       end
     end
+  end
+
+  def parse_camera(scene, path, line_no, parts, arg_count)
+    expect_args_range!("camera", path, line_no, arg_count, 7, 9)
+    ox = parse_float(path, line_no, parts[1])
+    oy = parse_float(path, line_no, parts[2])
+    oz = parse_float(path, line_no, parts[3])
+    tx = parse_float(path, line_no, parts[4])
+    ty = parse_float(path, line_no, parts[5])
+    tz = parse_float(path, line_no, parts[6])
+    fov = parse_float(path, line_no, parts[7])
+    aperture = 0.0
+    focus_distance = 0.0
+    aperture = parse_float(path, line_no, parts[8]) if arg_count >= 8
+    focus_distance = parse_float(path, line_no, parts[9]) if arg_count >= 9
+    scene.camera = Camera.new(Vec3.new(ox, oy, oz), Vec3.new(tx, ty, tz), fov, aperture, focus_distance)
+  end
+
+  def parse_material(scene, path, line_no, parts, arg_count)
+    expect_args_range!("material", path, line_no, arg_count, 6, 9)
+    name = parts[1]
+    r = parse_float(path, line_no, parts[2])
+    g = parse_float(path, line_no, parts[3])
+    b = parse_float(path, line_no, parts[4])
+    kind_name = parts[5]
+    roughness = parse_float(path, line_no, parts[6])
+    kind = Material.kind_from_name(kind_name)
+    raise SceneParseError, "#{path}:#{line_no}: unknown material kind: #{kind_name}" if kind < 0
+    reflectivity = default_reflectivity(kind, roughness)
+    ior = default_ior(kind)
+    emission = default_emission(kind)
+    reflectivity = parse_float(path, line_no, parts[7]) if arg_count >= 7
+    ior = parse_float(path, line_no, parts[8]) if arg_count >= 8
+    emission = parse_float(path, line_no, parts[9]) if arg_count >= 9
+    begin
+      scene.add_material(name, r, g, b, kind, roughness, reflectivity, ior, emission)
+    rescue StandardError => e
+      raise SceneParseError, "#{path}:#{line_no}: #{e.message}"
+    end
+  end
+
+  def parse_texture_checker(scene, path, line_no, parts, arg_count)
+    expect_args!("texture_checker", path, line_no, arg_count, 8)
+    texture = Texture.new(parts[1], Texture::KIND_CHECKER)
+    color_a = Vec3.new(
+      parse_float(path, line_no, parts[2]),
+      parse_float(path, line_no, parts[3]),
+      parse_float(path, line_no, parts[4])
+    )
+    color_b = Vec3.new(
+      parse_float(path, line_no, parts[5]),
+      parse_float(path, line_no, parts[6]),
+      parse_float(path, line_no, parts[7])
+    )
+    texture.configure_checker(color_a, color_b, parse_float(path, line_no, parts[8]))
+    begin
+      scene.add_texture(texture)
+    rescue StandardError => e
+      raise SceneParseError, "#{path}:#{line_no}: #{e.message}"
+    end
+  end
+
+  def parse_point_light(scene, path, line_no, parts, arg_count)
+    expect_args_range!("light_point", path, line_no, arg_count, 7, 8)
+    px = parse_float(path, line_no, parts[1])
+    py = parse_float(path, line_no, parts[2])
+    pz = parse_float(path, line_no, parts[3])
+    lr = parse_float(path, line_no, parts[4])
+    lg = parse_float(path, line_no, parts[5])
+    lb = parse_float(path, line_no, parts[6])
+    power = parse_float(path, line_no, parts[7])
+    radius = 0.0
+    radius = parse_float(path, line_no, parts[8]) if arg_count == 8
+    scene.add_point_light(PointLight.new(Vec3.new(px, py, pz), Vec3.new(lr, lg, lb), power, radius))
+  end
+
+  def parse_directional_light(scene, path, line_no, parts, arg_count)
+    expect_args!("light_directional", path, line_no, arg_count, 7)
+    dx = parse_float(path, line_no, parts[1])
+    dy = parse_float(path, line_no, parts[2])
+    dz = parse_float(path, line_no, parts[3])
+    lr = parse_float(path, line_no, parts[4])
+    lg = parse_float(path, line_no, parts[5])
+    lb = parse_float(path, line_no, parts[6])
+    power = parse_float(path, line_no, parts[7])
+    scene.add_directional_light(DirectionalLight.new(Vec3.new(dx, dy, dz).normalize, Vec3.new(lr, lg, lb), power))
+  end
+
+  def parse_area_light(scene, path, line_no, parts, arg_count)
+    expect_args!("light_area", path, line_no, arg_count, 13)
+    pos = Vec3.new(parse_float(path, line_no, parts[1]), parse_float(path, line_no, parts[2]), parse_float(path, line_no, parts[3]))
+    u_vec = Vec3.new(parse_float(path, line_no, parts[4]), parse_float(path, line_no, parts[5]), parse_float(path, line_no, parts[6]))
+    v_vec = Vec3.new(parse_float(path, line_no, parts[7]), parse_float(path, line_no, parts[8]), parse_float(path, line_no, parts[9]))
+    color = Vec3.new(parse_float(path, line_no, parts[10]), parse_float(path, line_no, parts[11]), parse_float(path, line_no, parts[12]))
+    power = parse_float(path, line_no, parts[13])
+    scene.add_area_light(AreaLight.new(pos, u_vec, v_vec, color, power))
+  end
+
+  def parse_triangle(scene, path, line_no, parts, arg_count)
+    expect_args!("triangle", path, line_no, arg_count, 10)
+    x0 = parse_float(path, line_no, parts[1])
+    y0 = parse_float(path, line_no, parts[2])
+    z0 = parse_float(path, line_no, parts[3])
+    x1 = parse_float(path, line_no, parts[4])
+    y1 = parse_float(path, line_no, parts[5])
+    z1 = parse_float(path, line_no, parts[6])
+    x2 = parse_float(path, line_no, parts[7])
+    y2 = parse_float(path, line_no, parts[8])
+    z2 = parse_float(path, line_no, parts[9])
+    material = scene.material_index(parts[10])
+    raise SceneParseError, "#{path}:#{line_no}: material not found: #{parts[10]}" if material < 0
+    scene.add_triangle(Triangle.new(x0, y0, z0, x1, y1, z1, x2, y2, z2, material))
   end
 
   def strip_inline_comment(line)
@@ -190,13 +264,16 @@ class SceneParser
     end
   end
 
-  def parse_obj_file(scene, obj_path, material, scale, tx, ty, tz, source_path, source_line)
+  def parse_obj_file(scene, obj_path, default_material, scale, tx, ty, tz, source_path, source_line)
     unless File.exist?(obj_path)
       raise SceneFileError, "obj file not found: #{obj_path}"
     end
 
     text = File.read(obj_path)
     vertices = []
+    normals = []
+    uvs = []
+    current_material = default_material
     line_no = 0
     text.to_s.each_line do |raw_line|
       line_no += 1
@@ -213,42 +290,233 @@ class SceneParser
         y = parse_float(obj_path, line_no, parts[2]) * scale + ty
         z = parse_float(obj_path, line_no, parts[3]) * scale + tz
         vertices << Vec3.new(x, y, z)
+      elsif cmd == "vt"
+        if parts.length < 3
+          raise SceneParseError, "#{obj_path}:#{line_no}: texture coordinate requires 2 values"
+        end
+        uvs << Vec3.new(parse_float(obj_path, line_no, parts[1]), parse_float(obj_path, line_no, parts[2]), 0.0)
+      elsif cmd == "vn"
+        if parts.length < 4
+          raise SceneParseError, "#{obj_path}:#{line_no}: normal requires 3 values"
+        end
+        normals << Vec3.new(
+          parse_float(obj_path, line_no, parts[1]),
+          parse_float(obj_path, line_no, parts[2]),
+          parse_float(obj_path, line_no, parts[3])
+        ).normalize
+      elsif cmd == "mtllib"
+        if parts.length < 2
+          raise SceneParseError, "#{obj_path}:#{line_no}: mtllib requires path"
+        end
+        parse_mtl_file(scene, resolve_path(obj_path, parts[1]), source_path, source_line)
+      elsif cmd == "usemtl"
+        if parts.length < 2
+          raise SceneParseError, "#{obj_path}:#{line_no}: usemtl requires name"
+        end
+        idx = scene.material_index(parts[1])
+        current_material = idx if idx >= 0
       elsif cmd == "f"
         if parts.length < 4
           raise SceneParseError, "#{obj_path}:#{line_no}: face requires at least 3 vertices"
         end
-        indices = []
+        refs = []
         i = 1
         while i < parts.length
-          indices << parse_obj_index(obj_path, line_no, parts[i], vertices.length)
+          refs << parse_obj_ref(obj_path, line_no, parts[i], vertices.length, uvs.length, normals.length)
           i += 1
         end
         i = 1
-        while i + 1 < indices.length
-          i0 = indices[0]
-          i1 = indices[i]
-          i2 = indices[i + 1]
-          v0 = vertices[i0]
-          v1 = vertices[i1]
-          v2 = vertices[i2]
-          scene.add_triangle(Triangle.new(v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, material))
+        while i + 1 < refs.length
+          add_obj_triangle(scene, vertices, uvs, normals, refs, 0, i, i + 1, current_material, obj_path, line_no)
           i += 1
         end
       end
     end
   end
 
-  def parse_obj_index(path, line_no, token, vertex_count)
-    head = token.split("/")[0]
-    idx = parse_int(path, line_no, head)
+  def add_obj_triangle(scene, vertices, uvs, normals, refs, a, b, c, material, path, line_no)
+    r0 = refs[a]
+    r1 = refs[b]
+    r2 = refs[c]
+    v0 = vertices[r0[0]]
+    v1 = vertices[r1[0]]
+    v2 = vertices[r2[0]]
+    has_uv = r0[1] >= 0 && r1[1] >= 0 && r2[1] >= 0
+    has_normals = r0[2] >= 0 && r1[2] >= 0 && r2[2] >= 0
+
+    uv0 = Vec3.new(0.0, 0.0, 0.0)
+    uv1 = Vec3.new(0.0, 0.0, 0.0)
+    uv2 = Vec3.new(0.0, 0.0, 0.0)
+    if has_uv
+      uv0 = uvs[r0[1]]
+      uv1 = uvs[r1[1]]
+      uv2 = uvs[r2[1]]
+    end
+
+    n0 = Vec3.new(0.0, 0.0, 0.0)
+    n1 = Vec3.new(0.0, 0.0, 0.0)
+    n2 = Vec3.new(0.0, 0.0, 0.0)
+    if has_normals
+      n0 = normals[r0[2]]
+      n1 = normals[r1[2]]
+      n2 = normals[r2[2]]
+    end
+
+    if v0.nil? || v1.nil? || v2.nil?
+      raise SceneParseError, "#{path}:#{line_no}: face references missing vertex"
+    end
+
+    scene.add_triangle(Triangle.new(
+      v0.x, v0.y, v0.z, v1.x, v1.y, v1.z, v2.x, v2.y, v2.z, material,
+      n0.x, n0.y, n0.z, n1.x, n1.y, n1.z, n2.x, n2.y, n2.z,
+      uv0.x, uv0.y, uv1.x, uv1.y, uv2.x, uv2.y,
+      has_normals, has_uv
+    ))
+  end
+
+  def parse_obj_ref(path, line_no, token, vertex_count, uv_count, normal_count)
+    fields = token.split("/")
+    vertex = parse_obj_index(path, line_no, fields[0], vertex_count)
+    uv = -1
+    normal = -1
+    uv = parse_obj_index(path, line_no, fields[1], uv_count) if fields.length > 1 && !fields[1].empty?
+    normal = parse_obj_index(path, line_no, fields[2], normal_count) if fields.length > 2 && !fields[2].empty?
+    [vertex, uv, normal]
+  end
+
+  def parse_obj_index(path, line_no, token, value_count)
+    idx = parse_int(path, line_no, token)
     if idx < 0
-      idx = vertex_count + idx + 1
+      idx = value_count + idx + 1
     end
     idx -= 1
-    if idx < 0 || idx >= vertex_count
+    if idx < 0 || idx >= value_count
       raise SceneParseError, "#{path}:#{line_no}: face index out of range: #{token}"
     end
     idx
+  end
+
+  def parse_mtl_file(scene, mtl_path, source_path, source_line)
+    unless File.exist?(mtl_path)
+      raise SceneFileError, "mtl file not found: #{mtl_path} referenced from #{source_path}:#{source_line}"
+    end
+
+    text = File.read(mtl_path)
+    current = ""
+    kd = Vec3.new(0.8, 0.8, 0.8)
+    ke = Vec3.new(0.0, 0.0, 0.0)
+    ns = 0.0
+    ni = 1.5
+    map_kd = ""
+    line_no = 0
+
+    text.to_s.each_line do |raw_line|
+      line_no += 1
+      line = strip_inline_comment(raw_line.to_s).strip
+      next if line.empty?
+
+      parts = tokenize_line(line)
+      cmd = parts[0]
+      if cmd == "newmtl"
+        add_current_mtl_material(scene, current, kd, ke, ns, ni, map_kd, mtl_path, line_no)
+        current = parts.length > 1 ? parts[1] : ""
+        kd = Vec3.new(0.8, 0.8, 0.8)
+        ke = Vec3.new(0.0, 0.0, 0.0)
+        ns = 0.0
+        ni = 1.5
+        map_kd = ""
+      elsif cmd == "Kd" && parts.length >= 4
+        kd = Vec3.new(parse_float(mtl_path, line_no, parts[1]), parse_float(mtl_path, line_no, parts[2]), parse_float(mtl_path, line_no, parts[3]))
+      elsif cmd == "Ke" && parts.length >= 4
+        ke = Vec3.new(parse_float(mtl_path, line_no, parts[1]), parse_float(mtl_path, line_no, parts[2]), parse_float(mtl_path, line_no, parts[3]))
+      elsif cmd == "Ns" && parts.length >= 2
+        ns = parse_float(mtl_path, line_no, parts[1])
+      elsif cmd == "Ni" && parts.length >= 2
+        ni = parse_float(mtl_path, line_no, parts[1])
+      elsif cmd == "map_Kd" && parts.length >= 2
+        map_kd = resolve_path(mtl_path, parts[1])
+      end
+    end
+
+    add_current_mtl_material(scene, current, kd, ke, ns, ni, map_kd, mtl_path, line_no)
+  end
+
+  def add_current_mtl_material(scene, name, kd, ke, ns, ni, map_kd, path, line_no)
+    return if name.empty?
+    return if scene.has_material?(name)
+
+    emission = ke.max_component
+    kind = Material::KIND_LAMBERT
+    if emission > 0.0
+      kind = Material::KIND_EMISSIVE
+    elsif ns >= 200.0
+      kind = Material::KIND_METAL
+    end
+
+    roughness = 1.0 - ns / 1000.0
+    roughness = 0.0 if roughness < 0.0
+    roughness = 1.0 if roughness > 1.0
+    reflectivity = 1.0 - roughness
+    reflectivity = 0.0 if kind == Material::KIND_LAMBERT
+
+    begin
+      scene.add_material(name, kd.x, kd.y, kd.z, kind, roughness, reflectivity, ni, emission)
+      if !map_kd.empty?
+        texture_name = name + "_map_Kd"
+        add_ppm_texture(scene, texture_name, map_kd, 1.0, path, line_no)
+        scene.set_material_texture(name, texture_name)
+      end
+    rescue StandardError => e
+      raise SceneParseError, "#{path}:#{line_no}: #{e.message}"
+    end
+  end
+
+  def add_ppm_texture(scene, name, texture_path, scale, source_path, source_line)
+    return true if scene.texture_index(name) >= 0
+    unless File.exist?(texture_path)
+      raise SceneFileError, "texture file not found: #{texture_path} referenced from #{source_path}:#{source_line}"
+    end
+
+    text = File.read(texture_path)
+    tokens = []
+    text.to_s.each_line do |raw_line|
+      line = strip_inline_comment(raw_line.to_s).strip
+      next if line.empty?
+      parts = tokenize_line(line)
+      i = 0
+      while i < parts.length
+        tokens << parts[i]
+        i += 1
+      end
+    end
+
+    if tokens.length < 4 || tokens[0] != "P3"
+      raise SceneParseError, "#{texture_path}:1: only text P3 PPM textures are supported"
+    end
+
+    width = parse_int(texture_path, 1, tokens[1])
+    height = parse_int(texture_path, 1, tokens[2])
+    max_value = parse_float(texture_path, 1, tokens[3])
+    expected = width * height * 3
+    if tokens.length - 4 < expected
+      raise SceneParseError, "#{texture_path}:1: missing texture pixel data"
+    end
+
+    pixels = []
+    i = 0
+    while i < expected
+      pixels << parse_float(texture_path, 1, tokens[i + 4]) / max_value
+      i += 1
+    end
+
+    texture = Texture.new(name, Texture::KIND_PPM)
+    texture.configure_ppm(width, height, pixels, scale)
+    begin
+      scene.add_texture(texture)
+    rescue StandardError => e
+      raise SceneParseError, "#{source_path}:#{source_line}: #{e.message}"
+    end
+    true
   end
 
   def resolve_path(base_path, child)
@@ -276,11 +544,24 @@ class SceneParser
   end
 
   def default_reflectivity(kind, roughness)
-    return 0.0 if kind != Material::KIND_MIRROR
-    value = 1.0 - roughness
-    value = 0.0 if value < 0.0
-    value = 1.0 if value > 1.0
-    value
+    if kind == Material::KIND_MIRROR || kind == Material::KIND_METAL
+      value = 1.0 - roughness
+      value = 0.0 if value < 0.0
+      value = 1.0 if value > 1.0
+      return value
+    end
+    return 0.05 if kind == Material::KIND_GLASS
+    0.0
+  end
+
+  def default_ior(kind)
+    return 1.5 if kind == Material::KIND_GLASS
+    1.0
+  end
+
+  def default_emission(kind)
+    return 1.0 if kind == Material::KIND_EMISSIVE
+    0.0
   end
 
   def parse_float(path, line_no, token)
