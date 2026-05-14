@@ -10,17 +10,20 @@
 - pinhole camera
 - Lambert diffuse shading
 - mirror materials with bounded recursive reflections
-- hard shadows for point and directional lights
+- hard and sampled soft shadows
+- sky gradient backgrounds
+- OBJ vertex/face subset import
+- lightweight triangle bounds culling
 - point light + directional light
-- PPM output
+- P3 text PPM output, plus CRuby P6 binary PPM output
 
 ## CLI
 
 ```bash
 ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 1
-ruby build/sp3d_all.rb render scenes/reflections.sp3d -o out/reflections.ppm -w 800 -h 600 --samples 1 --max-depth 2
+ruby build/sp3d_all.rb render scenes/reflections.sp3d -o out/reflections.ppm -w 800 -h 600 --samples 1 --max-depth 2 --shadow-samples 4
 ruby build/sp3d_all.rb validate scenes/spheres.sp3d
-ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --stats
+ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --runs 5 --warmup 1
 ruby build/sp3d_all.rb version
 ```
 
@@ -36,15 +39,21 @@ ruby test/compare_ppm.rb --tolerance 5 --max-mismatch 10 --max-total-diff 1200 o
 ```
 camera px py pz tx ty tz fov
 background r g b
-material name r g b kind roughness
-light_point x y z r g b power
+sky top_r top_g top_b bottom_r bottom_g bottom_b
+material name r g b kind roughness [reflectivity]
+light_point x y z r g b power [radius]
 light_directional x y z r g b power
 sphere x y z radius material_name
 plane nx ny nz px py pz material_name
 triangle x0 y0 z0 x1 y1 z1 x2 y2 z2 material_name
+include relative_scene_path
+preset studio
+preset sky_day
+mesh_obj relative_obj_path material_name scale tx ty tz
 ```
 
 Unknown commands or invalid arguments cause parse errors with line numbers.
+OBJ import supports `v` and `f` records and triangulates polygon faces with a fan.
 
 ## Build (Spinel)
 
@@ -58,7 +67,7 @@ Unknown commands or invalid arguments cause parse errors with line numbers.
 ruby build/bundle.rb > build/sp3d_all.rb
 ```
 
-Material `kind` is `lambert` or `mirror`. `roughness` is `0.0..1.0`; mirror materials use lower roughness as stronger reflection.
+Material `kind` is `lambert` or `mirror`. `roughness` and `reflectivity` are `0.0..1.0`. If reflectivity is omitted for a mirror material, it defaults to `1.0 - roughness`.
 
 3. Compile:
 
@@ -85,6 +94,8 @@ ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/cruby.ppm -w 64 -h 64 -
 ./sp3d render scenes/spheres.sp3d -o out/spinel.ppm -w 64 -h 64 --samples 1
 ruby test/compare_ppm.rb --tolerance 0 out/cruby.ppm out/spinel.ppm
 ```
+
+P6 output is available with `--format p6` on CRuby. Current Spinel file writing is C-string based, so use default `p3` for Spinel binaries.
 
 With Makefile:
 
@@ -113,6 +124,7 @@ SPINEL_BIN=../spinel/spinel make full-check
 - `scenes/room.sp3d`
 - `scenes/triangles.sp3d`
 - `scenes/reflections.sp3d`
+- `scenes/mesh.sp3d`
 
 ## Exit codes
 
