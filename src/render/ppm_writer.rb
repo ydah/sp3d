@@ -4,7 +4,7 @@ class PPMWriter
 
   def self.write(image, path)
     output_path = path.to_s
-    raise OutputError, "invalid output path" if output_path.empty?
+    return false if output_path.empty?
     lines = []
     lines << "P3"
     lines << "#{image.width} #{image.height}"
@@ -27,11 +27,10 @@ class PPMWriter
     end
 
     begin
-      File.open(output_path, "w") do |file|
-        file.write(lines.join("\n") + "\n")
-      end
-    rescue StandardError => e
-      raise OutputError, e.message
+      File.write(output_path, lines.join("\n") + "\n")
+      true
+    rescue StandardError
+      false
     end
   end
 

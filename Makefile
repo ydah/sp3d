@@ -37,12 +37,15 @@ spinel-compile-check: bundle check-vendor
 	$(VENDOR) -c $(BUNDLE)
 
 run:
+	mkdir -p out
 	./sp3d render scenes/spheres.sp3d -o out/spheres.ppm
 
 test-cruby:
+	mkdir -p out
 	ruby $(BUNDLE) render scenes/spheres.sp3d -o out/cruby.ppm
 
 test-spinel: native
+	mkdir -p out
 	ruby $(BUNDLE) render scenes/spheres.sp3d -o out/cruby.ppm
 	./sp3d render scenes/spheres.sp3d -o out/spinel.ppm
 	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/cruby.ppm out/spinel.ppm
@@ -54,6 +57,7 @@ validate-scenes:
 	ruby $(BUNDLE) validate scenes/spheres.sp3d
 	ruby $(BUNDLE) validate scenes/room.sp3d
 	ruby $(BUNDLE) validate scenes/triangles.sp3d
+	ruby $(BUNDLE) validate scenes/reflections.sp3d
 
 test-suite:
 	ruby test/run_tests.rb

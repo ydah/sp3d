@@ -64,9 +64,7 @@ class Main
 
       image = renderer.render
       if is_render
-        begin
-          PPMWriter.write(image, output)
-        rescue PPMWriter::OutputError
+        if !PPMWriter.write(image, output)
           puts("failed to write output: #{output}")
           exit(EXIT_OUTPUT_ERROR)
         end
@@ -111,7 +109,7 @@ class Main
     mpixels = elapsed <= 0.0 ? 0.0 : (area_f / elapsed / 1_000_000.0)
     rays_per_pixel = area_f <= 0.0 ? 0.0 : (stats.rays.to_f / area_f)
     intersections_per_ray = stats.rays <= 0 ? 0.0 : (stats.intersections.to_f / stats.rays.to_f)
-    hit_ratio = area_f <= 0.0 ? 0.0 : (stats.hit_count.to_f / area_f)
+    hit_ratio = stats.rays <= 0 ? 0.0 : (stats.hit_count.to_f / stats.rays.to_f)
     throughput = elapsed <= 0.0 ? 0.0 : (stats.rays.to_f / elapsed)
 
     puts "size=#{width}x#{height}"

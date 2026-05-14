@@ -9,6 +9,8 @@
 - sphere/plane/triangle intersections
 - pinhole camera
 - Lambert diffuse shading
+- mirror materials with bounded recursive reflections
+- hard shadows for point and directional lights
 - point light + directional light
 - PPM output
 
@@ -16,6 +18,7 @@
 
 ```bash
 ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 1
+ruby build/sp3d_all.rb render scenes/reflections.sp3d -o out/reflections.ppm -w 800 -h 600 --samples 1 --max-depth 2
 ruby build/sp3d_all.rb validate scenes/spheres.sp3d
 ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --stats
 ruby build/sp3d_all.rb version
@@ -54,6 +57,8 @@ Unknown commands or invalid arguments cause parse errors with line numbers.
 ```bash
 ruby build/bundle.rb > build/sp3d_all.rb
 ```
+
+Material `kind` is `lambert` or `mirror`. `roughness` is `0.0..1.0`; mirror materials use lower roughness as stronger reflection.
 
 3. Compile:
 
@@ -107,6 +112,7 @@ SPINEL_BIN=../spinel/spinel make full-check
 - `scenes/spheres.sp3d`
 - `scenes/room.sp3d`
 - `scenes/triangles.sp3d`
+- `scenes/reflections.sp3d`
 
 ## Exit codes
 

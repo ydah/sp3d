@@ -77,7 +77,7 @@ class ArgParser
         i += 1
         raise ArgParseError, "--mode requires value" if i >= ARGV.length
         mode = ARGV[i]
-        raise ArgParseError, "unsupported mode: #{mode}" unless mode == "ray" || mode == "raster"
+        raise ArgParseError, "unsupported mode: #{mode}" unless mode == "ray"
         result.mode = mode
       when "--stats"
         result.stats = true
@@ -98,7 +98,7 @@ class ArgParser
         -h, --height N       image height (default: 600)
         --samples N          samples per pixel (default: 1)
         --max-depth N        max depth (default: 1)
-        --mode MODE          ray or raster (default: ray)
+        --mode MODE          ray (default: ray)
         --stats              print rendering statistics
 
       sp3d validate SCENE_FILE
