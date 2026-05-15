@@ -40,7 +40,7 @@ class Main
     if args.command == "validate" || args.command == "lint" || args.command == "inspect"
       scene_file = args.scene_file
       scene = SceneParser.new.parse(scene_file.to_s, args.strict_scene)
-      SceneValidator.new.validate(scene, strict_scene: args.strict_scene)
+      SceneValidator.new.validate_scene(scene, args.strict_scene)
       lint_rules = LintRuleSet.load(args.lint_rules.to_s)
       if args.command == "inspect"
         print_scene_inspect(scene)
@@ -764,7 +764,7 @@ class Main
 
   def self.verify_packaged_scene(package_scene, strict_scene)
     scene = SceneParser.new.parse(package_scene, strict_scene)
-    SceneValidator.new.validate(scene, strict_scene: strict_scene)
+    SceneValidator.new.validate_scene(scene, strict_scene)
     true
   end
 
@@ -1048,7 +1048,7 @@ class Main
 
   def self.run_explain_scene(path, strict_scene)
     scene = SceneParser.new.parse(path, strict_scene)
-    SceneValidator.new.validate(scene, strict_scene: strict_scene)
+    SceneValidator.new.validate_scene(scene, strict_scene)
     puts "scene=#{path}"
     print_scene_inspect(scene)
     print_lint_warnings(scene)
@@ -1187,7 +1187,7 @@ class Main
   def self.ensure_dir(path)
     return if path.empty? || path == "."
     return if File.exist?(path)
-    ok = system("mkdir", "-p", path)
+    ok = system("mkdir -p " + path)
     raise "FILE: failed to create directory: #{path}" if !ok
     true
   end

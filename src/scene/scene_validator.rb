@@ -42,6 +42,23 @@ class SceneValidator
     true
   end
 
+  def validate_scene(scene, strict_scene)
+    @errors = ""
+
+    validate_camera(scene)
+    validate_materials(scene)
+    validate_geometry(scene, DEFAULT_MAX_SPHERES, DEFAULT_MAX_PLANES, DEFAULT_MAX_TRIANGLES)
+    validate_lights(scene, DEFAULT_MAX_LIGHTS)
+    validate_object_dependency(scene)
+    validate_strict_scene(scene, strict_scene)
+
+    if !@errors.empty?
+      raise "SCENE: #{@errors}"
+    end
+
+    true
+  end
+
   def validate(scene, options = {})
     @errors = ""
 

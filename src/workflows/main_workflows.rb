@@ -202,7 +202,7 @@ end
 class ManifestWorkflow
   def self.run_explain_scene(path, strict_scene)
     scene = SceneParser.new.parse(path, strict_scene)
-    SceneValidator.new.validate(scene, strict_scene: strict_scene)
+    SceneValidator.new.validate_scene(scene, strict_scene)
     puts "scene=#{path}"
     Main.print_scene_inspect(scene)
     Main.print_lint_warnings(scene)

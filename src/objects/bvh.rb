@@ -47,6 +47,22 @@ class TriangleBvh
     @triangles
   end
 
+  def build(objects)
+    @triangles = []
+    i = 0
+    while i < objects.length
+      @triangles << objects[i]
+      i += 1
+    end
+    @nodes = []
+    @leaf_count = 0
+    @max_depth = 0
+    return false if @triangles.empty?
+
+    build_range(0, @triangles.length, 1)
+    true
+  end
+
   def bounds_hit?(node, ray, max_t)
     @bounds_t_min = 0.0
     @bounds_t_max = max_t
