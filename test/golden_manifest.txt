@@ -1,3 +1,6 @@
 # scene golden width height render-args
 scenes/spheres.sp3d test/fixtures/spheres_16x16.ppm 16 16 --samples 1
-scenes/spheres.sp3d test/fixtures/spheres_16x16.ppm 16 16 --samples 1 --format p6
+scenes/spheres.sp3d test/fixtures/spheres_16x16_p6.ppm 16 16 --samples 1 --format p6
+render scenes/advanced.sp3d test/fixtures/advanced_16x16.ppm 16 16 --samples 4 --max-depth 4 --shadow-samples 4 --tone-map reinhard --adaptive-threshold 0.01 --sampler stratified --diffuse-bounces 1 --seed 42
+render scenes/mesh.sp3d test/fixtures/mesh_16x16.ppm 16 16 --samples 1 --max-depth 2 --shadow-samples 4
+render-tiles scenes/spheres.sp3d test/fixtures/spheres_tiles_18x10.ppm 18 10 --samples 1 --tile-size 8

@@ -28,15 +28,29 @@ def read_manifest(path)
   File.readlines(path).each_with_index do |line, index|
     text = line.strip
     next if text.empty? || text.start_with?("#")
-    parts = text.split(/\s+/, 5)
-    raise "invalid manifest line #{index + 1}: #{line}" if parts.length < 4
-    entries << {
-      scene: parts[0],
-      golden: parts[1],
-      width: parts[2],
-      height: parts[3],
-      args: parts[4].to_s
-    }
+    parts = text.split(/\s+/, 6)
+    if parts[0] == "render" || parts[0] == "render-tiles"
+      raise "invalid manifest line #{index + 1}: #{line}" if parts.length < 5
+      entries << {
+        command: parts[0],
+        scene: parts[1],
+        golden: parts[2],
+        width: parts[3],
+        height: parts[4],
+        args: parts[5].to_s
+      }
+    else
+      parts = text.split(/\s+/, 5)
+      raise "invalid manifest line #{index + 1}: #{line}" if parts.length < 4
+      entries << {
+        command: "render",
+        scene: parts[0],
+        golden: parts[1],
+        width: parts[2],
+        height: parts[3],
+        args: parts[4].to_s
+      }
+    end
   end
   entries
 end
@@ -44,7 +58,7 @@ end
 def render_command(entry, output)
   [
     BIN,
-    "render",
+    entry[:command],
     shell_quote(entry[:scene]),
     "-o",
     shell_quote(output),
@@ -90,7 +104,7 @@ elsif action == "update"
   update(entries)
 elsif action == "list"
   entries.each do |entry|
-    puts "#{entry[:scene]} -> #{entry[:golden]} #{entry[:width]}x#{entry[:height]} #{entry[:args]}"
+    puts "#{entry[:command]} #{entry[:scene]} -> #{entry[:golden]} #{entry[:width]}x#{entry[:height]} #{entry[:args]}"
   end
 else
   usage
