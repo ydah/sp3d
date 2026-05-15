@@ -15,8 +15,9 @@ COMPARE = ruby test/compare_ppm.rb
 CHECK_TOLERANCE = 0
 BENCH_BASELINE ?= out/bench_baseline.tsv
 BENCH_MAX_REGRESSION ?= 25
+SPINEL_ADVANCED_TOLERANCE ?= 32
 
-.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-spinel test-spinel-p6 test-spinel-cli compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci full-check clean check-vendor check release bench-suite bench-baseline bench-check
+.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci full-check clean check-vendor check release release-check bench-suite bench-baseline bench-check
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -104,6 +105,9 @@ golden-update: bundle
 spinel-golden: native
 	SP3D_BIN=./sp3d script/golden check test/spinel_golden_manifest.txt
 
+spinel-advanced-diff: native
+	SPINEL_ADVANCED_TOLERANCE=$(SPINEL_ADVANCED_TOLERANCE) script/spinel_advanced_diff
+
 ci: bundle
 	$(MAKE) test-suite
 	$(MAKE) golden-check
@@ -117,12 +121,16 @@ full-check:
 	$(MAKE) test-spinel-cli
 	$(MAKE) compare-spheres
 	$(MAKE) spinel-golden
+	$(MAKE) spinel-advanced-diff
 
 check:
 	script/check
 
 release:
 	script/release
+
+release-check:
+	script/release_check
 
 bench-suite:
 	script/bench_suite

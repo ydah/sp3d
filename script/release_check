@@ -1,0 +1,39 @@
+#!/bin/sh
+set -eu
+
+DIST_DIR="${DIST_DIR:-dist}"
+BIN="$DIST_DIR/sp3d"
+
+if [ ! -x "$BIN" ]; then
+  echo "missing executable: $BIN" >&2
+  exit 2
+fi
+
+if [ ! -f "$DIST_DIR/sp3d_all.rb" ]; then
+  echo "missing bundle: $DIST_DIR/sp3d_all.rb" >&2
+  exit 2
+fi
+
+if [ ! -f "$DIST_DIR/SHA256SUMS" ]; then
+  echo "missing checksums: $DIST_DIR/SHA256SUMS" >&2
+  exit 2
+fi
+
+(
+  cd "$DIST_DIR"
+  if command -v shasum >/dev/null 2>&1; then
+    shasum -a 256 -c SHA256SUMS
+  elif command -v sha256sum >/dev/null 2>&1; then
+    sha256sum -c SHA256SUMS
+  else
+    echo "No SHA-256 checksum tool found." >&2
+    exit 2
+  fi
+)
+
+"$BIN" version
+mkdir -p out/release_check
+"$BIN" render scenes/spheres.sp3d -o out/release_check/spheres.ppm -w 16 -h 16 --samples 1
+ruby test/compare_ppm.rb --tolerance 0 test/fixtures/spheres_16x16.ppm out/release_check/spheres.ppm
+
+echo "release_check=ok"
