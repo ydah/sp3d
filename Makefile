@@ -16,8 +16,9 @@ CHECK_TOLERANCE = 0
 BENCH_BASELINE ?= out/bench_baseline.tsv
 BENCH_MAX_REGRESSION ?= 25
 SPINEL_ADVANCED_TOLERANCE ?= 32
+SPINEL_ADVANCED_BASELINE ?= out/spinel_advanced_baseline.tsv
 
-.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-cruby-bvh test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci full-check clean check-vendor check release release-check bench-suite bench-baseline bench-check
+.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-cruby-bvh test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff spinel-advanced-baseline spinel-advanced-check compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci ci-cruby ci-spinel ci-release ci-performance full-check clean check-vendor check release release-check bench-suite bench-baseline bench-check
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -116,10 +117,34 @@ spinel-golden: native
 spinel-advanced-diff: native
 	SPINEL_ADVANCED_TOLERANCE=$(SPINEL_ADVANCED_TOLERANCE) script/spinel_advanced_diff
 
-ci: bundle
+spinel-advanced-baseline: native
+	SPINEL_ADVANCED_TOLERANCE=$(SPINEL_ADVANCED_TOLERANCE) script/spinel_advanced_diff --update-baseline $(SPINEL_ADVANCED_BASELINE)
+
+spinel-advanced-check: native
+	@if [ ! -f "$(SPINEL_ADVANCED_BASELINE)" ]; then \
+		echo "Spinel advanced baseline not found: $(SPINEL_ADVANCED_BASELINE)"; \
+		echo "Create one with: make spinel-advanced-baseline SPINEL_ADVANCED_BASELINE=$(SPINEL_ADVANCED_BASELINE)"; \
+		exit 2; \
+	fi
+	SPINEL_ADVANCED_TOLERANCE=$(SPINEL_ADVANCED_TOLERANCE) script/spinel_advanced_diff --baseline $(SPINEL_ADVANCED_BASELINE)
+
+ci-cruby: bundle
 	$(MAKE) test-suite
 	$(MAKE) test-cruby-bvh
 	$(MAKE) golden-check
+
+ci: ci-cruby
+
+ci-spinel:
+	$(MAKE) full-check
+
+ci-release:
+	$(MAKE) release
+	$(MAKE) release-check
+
+ci-performance:
+	$(MAKE) bench-check
+	$(MAKE) spinel-advanced-check
 
 full-check:
 	$(MAKE) bundle

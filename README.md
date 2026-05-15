@@ -20,7 +20,7 @@ SPINEL_BIN=../spinel/spinel make release
 ## Features
 
 - `.sp3d` scene format parser
-- CLI commands: `render`, `render-tiles`, `animate`, `validate`, `lint`, `inspect`, `explain-scene`, `package`, `verify-package`, `manifest`, `stitch`, `bench`, `doctor`, `schema`, `examples`, `version`
+- CLI commands: `render`, `render-tiles`, `animate`, `validate`, `lint`, `inspect`, `explain-scene`, `package`, `verify-package`, `manifest`, `stitch`, `bench`, `doctor`, `capabilities`, `schema`, `examples`, `version`
 - sphere/plane/triangle intersections
 - pinhole camera and depth of field
 - Lambert diffuse shading
@@ -62,7 +62,9 @@ ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --run
 ruby build/sp3d_all.rb doctor
 ruby build/sp3d_all.rb doctor --json
 ruby build/sp3d_all.rb capabilities
+ruby build/sp3d_all.rb capabilities --json
 ruby build/sp3d_all.rb schema
+ruby build/sp3d_all.rb schema --json
 ruby build/sp3d_all.rb examples
 ruby build/sp3d_all.rb version
 ```
@@ -218,7 +220,13 @@ make golden-check
 make golden-update
 make spinel-golden
 make spinel-advanced-diff
+make spinel-advanced-baseline
+make spinel-advanced-check
 make ci
+make ci-cruby
+make ci-spinel
+make ci-release
+make ci-performance
 make full-check
 make check
 make release
@@ -237,6 +245,8 @@ script/bench_suite --output out/bench.tsv
 script/bench_suite --update-baseline out/bench_baseline.tsv
 script/bench_suite --baseline out/bench_baseline.tsv --output out/bench_current.tsv --max-regression 10
 script/spinel_advanced_diff
+script/spinel_advanced_diff --update-baseline out/spinel_advanced_baseline.tsv
+script/spinel_advanced_diff --baseline out/spinel_advanced_baseline.tsv
 script/release_check
 script/import_gltf assets/model.glb assets/model.obj
 script/import_texture assets/source.png assets/textures/source.ppm
@@ -245,13 +255,17 @@ script/preview out/spheres.ppm out/advanced.ppm out/preview.html
 script/preview out/advanced.manifest.txt out/preview.html
 ```
 
-`package` preserves the dependency directory structure under the package directory, rewrites `.sp3d`, `.obj`, and `.mtl` references to remain relative inside the package, writes `sp3d.lock`, and can verify the packaged scene with `--verify`. Render manifests include checksums for reproducibility. `render-tiles` in the Spinel-compatible binary uses safe sequential rendering, while `script/render_tiles` provides CRuby shell-level parallelism with `--jobs`. `stitch` supports smaller edge tiles from non-divisible image sizes.
+`package` preserves the dependency directory structure under the package directory, rewrites `.sp3d`, `.obj`, and `.mtl` references to remain relative inside the package, writes `sp3d.lock`, and can verify the packaged scene with `--verify`. Package verification rejects unsafe paths, package-external dependencies, and include cycles. Render manifests include requested `accel`, `effective_accel`, output checksum, and dependency checksums for reproducibility. `render-tiles` in the Spinel-compatible binary uses safe sequential rendering, while `script/render_tiles` provides CRuby shell-level parallelism with `--jobs`. `stitch` supports smaller edge tiles from non-divisible image sizes.
 
 `script/import_gltf` is a lightweight glTF/GLB-to-OBJ/MTL helper for external `.bin`, data URI, and GLB binary buffers with triangle POSITION/index data. It applies glTF node transforms and writes basic `Kd`, `d`, and `map_Kd` material data when available. It intentionally stays outside the Spinel runtime because JSON and binary glTF handling are toolchain concerns, not renderer core concerns.
 
 Lint rule files support `disable=unused_material`, `disable=unused_texture`, `disable=no_lights`, `disable=unsupported_format_version`, `disable=unknown_obj_command`, `disable=unknown_mtl_command`, and `disable=parser_warning`.
 
-`script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` or run `make spinel-golden` to run the Spinel-safe subset in `test/spinel_golden_manifest.txt` against a Spinel-built binary. `make spinel-advanced-diff` renders `scenes/advanced.sp3d` with CRuby and Spinel and writes `compare.txt`, `MANIFEST.txt`, `REPORT.md`, and `report.tsv` under `out/spinel_advanced_diff`; tune it with `SPINEL_ADVANCED_TOLERANCE` and `SPINEL_ADVANCED_MAX_MISMATCH`. The GitHub Actions workflow runs CRuby checks on push/PR and exposes a manual Spinel parity job.
+`script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` or run `make spinel-golden` to run the Spinel-safe subset in `test/spinel_golden_manifest.txt` against a Spinel-built binary. `make spinel-advanced-diff` renders `scenes/advanced.sp3d` with CRuby and Spinel and writes `compare.txt`, `MANIFEST.txt`, `REPORT.md`, and `report.tsv` under `out/spinel_advanced_diff`; tune it with `SPINEL_ADVANCED_TOLERANCE` and `SPINEL_ADVANCED_MAX_MISMATCH`. Use `make spinel-advanced-baseline` to store the current advanced diff TSV and `make spinel-advanced-check` to reject worse mismatch metrics later. `bench/spinel_advanced_baseline.example.tsv` documents the TSV shape.
+
+`script/release` writes `dist/`, records build metadata, and creates both `.tar.gz` and `.zip` archives. `script/release_check` verifies checksums, archives, build metadata, and a smoke render.
+
+CI-oriented Make targets are split by responsibility: `make ci-cruby` runs CRuby checks, `make ci-spinel` runs Spinel parity, `make ci-release` builds and verifies release artifacts, and `make ci-performance` checks benchmark and advanced-diff baselines. The default `make ci` remains CRuby-only.
 
 `script/bench_suite --output out/bench.tsv` records local benchmark results. `script/bench_suite --update-baseline out/bench_baseline.tsv` or `make bench-baseline` updates the local baseline, and `BENCH_BASELINE=path/to/baseline.tsv make bench-check` checks current results against it. `bench/baseline.example.tsv` documents the TSV shape; its placeholder values are not intended as a performance gate. Set `BENCH_MAX_REGRESSION` to adjust the allowed percentage regression.
 

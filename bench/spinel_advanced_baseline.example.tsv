@@ -1,0 +1,2 @@
+scene	width	height	samples	max_depth	tolerance	max_mismatch	pixels	mismatch	total_diff	max_pixel_error	compare_status	summary
+scenes/advanced.sp3d	16	16	4	4	32	0	256	0	0	0	0	example baseline; replace with local script output
