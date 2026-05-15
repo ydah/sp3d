@@ -41,32 +41,56 @@ class Main
     if args.is_render || args.is_bench
       scene_file = args.scene_file
       width = args.width
+      width = 800 if width <= 0
       height = args.height
+      height = 600 if height <= 0
       samples = args.samples
+      samples = 1 if samples <= 0
       max_depth = args.max_depth
+      max_depth = 1 if max_depth <= 0
       stats = args.stats
       output = args.output
       output = "out.ppm" if output.nil? || output.empty?
+      mode = args.mode.to_s
+      mode = "ray" if mode.empty?
+      output_format = args.output_format.to_s
+      output_format = "p3" if output_format.empty?
+      shadow_samples = args.shadow_samples
+      shadow_samples = 1 if shadow_samples <= 0
+      exposure = args.exposure
+      exposure = 1.0 if exposure < 0.0
+      gamma = args.gamma
+      gamma = 2.2 if gamma <= 0.0
+      tone_map = args.tone_map.to_s
+      tone_map = "linear" if tone_map.empty?
+      seed = args.seed
+      seed = 1_234_567_890 if seed == 0
+      adaptive_threshold = args.adaptive_threshold
+      adaptive_threshold = 0.0 if adaptive_threshold < 0.0
+      bench_runs = args.bench_runs
+      bench_runs = 5 if bench_runs <= 0
+      bench_warmups = args.bench_warmups
+      bench_warmups = 1 if bench_warmups < 0
       is_render = args.is_render
 
       scene = SceneParser.new.parse(scene_file.to_s)
-      SceneValidator.new.validate(
+      SceneValidator.new.validate_for_render(
         scene,
-        width: width,
-        height: height,
-        samples: samples,
-        max_depth: max_depth,
-        shadow_samples: args.shadow_samples,
-        exposure: args.exposure,
-        gamma: args.gamma,
-        adaptive_threshold: args.adaptive_threshold
+        width,
+        height,
+        samples,
+        max_depth,
+        shadow_samples,
+        exposure,
+        gamma,
+        adaptive_threshold
       )
 
       if args.is_bench
         run_bench(
-          scene, width, height, samples, max_depth, args.mode, args.shadow_samples,
-          args.bench_runs, args.bench_warmups, args.exposure, args.gamma,
-          args.tone_map, args.seed, args.adaptive_threshold
+          scene, width, height, samples, max_depth, mode, shadow_samples,
+          bench_runs, bench_warmups, exposure, gamma,
+          tone_map, seed, adaptive_threshold
         )
         exit(EXIT_SUCCESS)
       end
@@ -77,25 +101,25 @@ class Main
         height,
         samples,
         max_depth,
-        args.mode,
+        mode,
         stats,
-        args.shadow_samples,
-        args.exposure,
-        args.gamma,
-        args.tone_map,
-        args.seed,
-        args.adaptive_threshold
+        shadow_samples,
+        exposure,
+        gamma,
+        tone_map,
+        seed,
+        adaptive_threshold
       )
 
       image = renderer.render
       if is_render
-        if !PPMWriter.write(image, output, args.output_format)
+        if !PPMWriter.write(image, output, output_format)
           puts("failed to write output: #{output}")
           exit(EXIT_OUTPUT_ERROR)
         end
       end
 
-      print_stats(renderer, width, height, samples, max_depth, args.mode, args.shadow_samples, args.exposure, args.gamma, args.tone_map, args.adaptive_threshold) if stats
+      print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples, exposure, gamma, tone_map, adaptive_threshold) if stats
       exit(EXIT_SUCCESS)
     end
 
@@ -115,7 +139,20 @@ class Main
     puts(e.message)
     exit(EXIT_SCENE_ERROR)
   rescue StandardError => e
-    puts(e.message)
+    message = e.message.to_s
+    if message.start_with?("ARG: ")
+      clean = message[5, message.length - 5]
+      puts(clean)
+      puts parser.print_usage if clean.include?("help") || clean.include?("command")
+      exit(EXIT_ARGUMENT_ERROR)
+    elsif message.start_with?("FILE: ")
+      puts(message[6, message.length - 6])
+      exit(EXIT_FILE_ERROR)
+    elsif message.start_with?("SCENE: ")
+      puts(message[7, message.length - 7])
+      exit(EXIT_SCENE_ERROR)
+    end
+    puts(message)
     exit(EXIT_RENDER_ERROR)
   end
 

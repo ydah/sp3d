@@ -299,6 +299,8 @@ class RayRenderer
     samples = 1 if light.radius <= 0.0
     i = 0
     scale = 1.0 / samples.to_f
+    light_pos = Vec3.new(0.0, 0.0, 0.0)
+    to_light = Vec3.new(0.0, 0.0, 0.0)
     while i < samples
       light_pos = sample_light_position(light, i)
       to_light = light_pos.sub(pos)
@@ -349,6 +351,8 @@ class RayRenderer
     samples = @shadow_samples
     i = 0
     scale = 1.0 / samples.to_f
+    light_pos = Vec3.new(0.0, 0.0, 0.0)
+    to_light = Vec3.new(0.0, 0.0, 0.0)
     while i < samples
       light_pos = sample_area_light_position(light, i)
       to_light = light_pos.sub(pos)

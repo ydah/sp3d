@@ -11,6 +11,36 @@ class SceneValidator
   DEFAULT_MAX_LIGHTS = 1_024
   DEFAULT_MAX_DEPTH = 8
 
+  def validate_for_render(scene, width, height, samples, max_depth, shadow_samples, exposure, gamma, adaptive_threshold)
+    @errors = ""
+
+    validate_runtime_limits(
+      width,
+      height,
+      samples,
+      max_depth,
+      shadow_samples,
+      exposure,
+      gamma,
+      adaptive_threshold,
+      DEFAULT_MAX_WIDTH,
+      DEFAULT_MAX_HEIGHT,
+      DEFAULT_MAX_SAMPLES,
+      DEFAULT_MAX_DEPTH
+    )
+    validate_camera(scene)
+    validate_materials(scene)
+    validate_geometry(scene, DEFAULT_MAX_SPHERES, DEFAULT_MAX_PLANES, DEFAULT_MAX_TRIANGLES)
+    validate_lights(scene, DEFAULT_MAX_LIGHTS)
+    validate_object_dependency(scene)
+
+    if !@errors.empty?
+      raise "SCENE: #{@errors}"
+    end
+
+    true
+  end
+
   def validate(scene, options = {})
     @errors = ""
 
@@ -40,7 +70,7 @@ class SceneValidator
     validate_object_dependency(scene)
 
     if !@errors.empty?
-      raise SceneValidationError, @errors
+      raise "SCENE: #{@errors}"
     end
 
     true

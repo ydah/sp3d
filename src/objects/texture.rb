@@ -12,7 +12,8 @@ class Texture
     @scale = 1.0
     @width = 0
     @height = 0
-    @pixels = []
+    @pixels = [0.0]
+    @pixel_base = 1
   end
 
   def configure_checker(color_a, color_b, scale)
@@ -22,12 +23,17 @@ class Texture
     @scale = 1.0 if @scale <= 0.0
   end
 
-  def configure_ppm(width, height, pixels, scale)
+  def configure_ppm(width, height, scale)
     @width = width.to_i
     @height = height.to_i
-    @pixels = pixels
+    @pixels = [0.0]
+    @pixel_base = 1
     @scale = scale.to_f
     @scale = 1.0 if @scale <= 0.0
+  end
+
+  def add_pixel_value(value)
+    @pixels << value.to_f
   end
 
   def sample(u, v)
@@ -40,8 +46,8 @@ class Texture
   private
 
   def sample_checker(u, v)
-    iu = Math.floor(u.to_f * @scale).to_i
-    iv = Math.floor(v.to_f * @scale).to_i
+    iu = floor_int(u.to_f * @scale)
+    iv = floor_int(v.to_f * @scale)
     if (iu + iv) % 2 == 0
       @color_a
     else
@@ -61,11 +67,20 @@ class Texture
     x = @width - 1 if x >= @width
     y = @height - 1 if y >= @height
 
-    index = (y * @width + x) * 3
+    index = (y * @width + x) * 3 + @pixel_base
     Vec3.new(@pixels[index], @pixels[index + 1], @pixels[index + 2])
   end
 
   def fract(value)
-    value - Math.floor(value)
+    value - floor_int(value).to_f
+  end
+
+  def floor_int(value)
+    i = value.to_i
+    if i.to_f > value
+      i - 1
+    else
+      i
+    end
   end
 end
