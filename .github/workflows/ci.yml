@@ -1,9 +1,22 @@
-name: ci
+name: CI
 
 on:
   push:
   pull_request:
   workflow_dispatch:
+    inputs:
+      run_spinel:
+        description: "Build Spinel and run Spinel checks"
+        required: false
+        default: "false"
+      run_release:
+        description: "Build Spinel release artifacts"
+        required: false
+        default: "false"
+      run_performance:
+        description: "Run benchmark and advanced-diff baseline checks"
+        required: false
+        default: "false"
 
 jobs:
   cruby:
@@ -13,18 +26,49 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
-      - run: make ci
+      - run: make ci-cruby
 
-  spinel-parity:
+  spinel:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_spinel == 'true'
     runs-on: ubuntu-latest
-    if: github.event_name == 'workflow_dispatch'
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
-      - run: git clone https://github.com/matz/spinel ../spinel
-      - run: make -C ../spinel deps
-      - run: make -C ../spinel
-      - run: SPINEL_BIN=../spinel/spinel make full-check
-      - run: SP3D_BIN=./sp3d script/golden check
+      - name: Build Spinel
+        run: |
+          git clone https://github.com/matz/spinel ../spinel
+          make -C ../spinel deps
+          make -C ../spinel
+      - run: make ci-spinel SPINEL_BIN=../spinel/spinel
+
+  release:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_release == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Build Spinel
+        run: |
+          git clone https://github.com/matz/spinel ../spinel
+          make -C ../spinel deps
+          make -C ../spinel
+      - run: make ci-release SPINEL_BIN=../spinel/spinel
+
+  performance:
+    if: github.event_name == 'workflow_dispatch' && inputs.run_performance == 'true'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - name: Build Spinel
+        run: |
+          git clone https://github.com/matz/spinel ../spinel
+          make -C ../spinel deps
+          make -C ../spinel
+      - run: make ci-performance SPINEL_BIN=../spinel/spinel
