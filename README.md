@@ -60,6 +60,8 @@ ruby build/sp3d_all.rb manifest out/advanced.manifest.txt
 ruby build/sp3d_all.rb stitch out/tiles/tile_%x_%y.ppm -o out/final.ppm --tiles-x 4 --tiles-y 3 --format p3
 ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --runs 5 --warmup 1
 ruby build/sp3d_all.rb doctor
+ruby build/sp3d_all.rb doctor --json
+ruby build/sp3d_all.rb capabilities
 ruby build/sp3d_all.rb schema
 ruby build/sp3d_all.rb examples
 ruby build/sp3d_all.rb version
@@ -207,6 +209,7 @@ Make targets:
 
 ```bash
 make test-cruby
+make test-cruby-bvh
 make validate-scenes
 make test-spinel
 make test-spinel-p6
@@ -248,7 +251,7 @@ script/preview out/advanced.manifest.txt out/preview.html
 
 Lint rule files support `disable=unused_material`, `disable=unused_texture`, `disable=no_lights`, `disable=unsupported_format_version`, `disable=unknown_obj_command`, `disable=unknown_mtl_command`, and `disable=parser_warning`.
 
-`script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` or run `make spinel-golden` to run the Spinel-safe subset in `test/spinel_golden_manifest.txt` against a Spinel-built binary. `make spinel-advanced-diff` renders `scenes/advanced.sp3d` with CRuby and Spinel and writes the comparison report to `out/spinel_advanced_diff/compare.txt`; tune it with `SPINEL_ADVANCED_TOLERANCE` and `SPINEL_ADVANCED_MAX_MISMATCH`. The GitHub Actions workflow runs CRuby checks on push/PR and exposes a manual Spinel parity job.
+`script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` or run `make spinel-golden` to run the Spinel-safe subset in `test/spinel_golden_manifest.txt` against a Spinel-built binary. `make spinel-advanced-diff` renders `scenes/advanced.sp3d` with CRuby and Spinel and writes `compare.txt`, `MANIFEST.txt`, `REPORT.md`, and `report.tsv` under `out/spinel_advanced_diff`; tune it with `SPINEL_ADVANCED_TOLERANCE` and `SPINEL_ADVANCED_MAX_MISMATCH`. The GitHub Actions workflow runs CRuby checks on push/PR and exposes a manual Spinel parity job.
 
 `script/bench_suite --output out/bench.tsv` records local benchmark results. `script/bench_suite --update-baseline out/bench_baseline.tsv` or `make bench-baseline` updates the local baseline, and `BENCH_BASELINE=path/to/baseline.tsv make bench-check` checks current results against it. `bench/baseline.example.tsv` documents the TSV shape; its placeholder values are not intended as a performance gate. Set `BENCH_MAX_REGRESSION` to adjust the allowed percentage regression.
 

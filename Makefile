@@ -17,7 +17,7 @@ BENCH_BASELINE ?= out/bench_baseline.tsv
 BENCH_MAX_REGRESSION ?= 25
 SPINEL_ADVANCED_TOLERANCE ?= 32
 
-.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci full-check clean check-vendor check release release-check bench-suite bench-baseline bench-check
+.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-cruby-bvh test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci full-check clean check-vendor check release release-check bench-suite bench-baseline bench-check
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -51,6 +51,12 @@ run:
 test-cruby:
 	mkdir -p out
 	ruby $(BUNDLE) render scenes/spheres.sp3d -o out/cruby.ppm
+
+test-cruby-bvh: bundle
+	mkdir -p out/bvh
+	ruby $(BUNDLE) render scenes/triangles.sp3d -o out/bvh/triangles_none.ppm -w 32 -h 32 --samples 1 --max-depth 1 --shadow-samples 1 --accel none
+	ruby $(BUNDLE) render scenes/triangles.sp3d -o out/bvh/triangles_bvh.ppm -w 32 -h 32 --samples 1 --max-depth 1 --shadow-samples 1 --accel bvh
+	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/bvh/triangles_none.ppm out/bvh/triangles_bvh.ppm
 
 test-spinel: native
 	mkdir -p out
@@ -112,6 +118,7 @@ spinel-advanced-diff: native
 
 ci: bundle
 	$(MAKE) test-suite
+	$(MAKE) test-cruby-bvh
 	$(MAKE) golden-check
 
 full-check:
