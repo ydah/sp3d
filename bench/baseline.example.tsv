@@ -1,4 +1,4 @@
-scene	width	height	runs	elapsed_avg	ray_rate
-scenes/spheres.sp3d	160	120	3	0.010000	100000.000000
-scenes/mesh.sp3d	160	120	3	0.020000	80000.000000
-scenes/advanced.sp3d	160	120	3	0.050000	50000.000000
+scene	width	height	runs	elapsed_avg	ray_rate	elapsed_median
+scenes/spheres.sp3d	160	120	3	0.010000	100000.000000	0.010000
+scenes/mesh.sp3d	160	120	3	0.020000	80000.000000	0.020000
+scenes/advanced.sp3d	160	120	3	0.050000	50000.000000	0.050000

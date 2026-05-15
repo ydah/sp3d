@@ -6,6 +6,8 @@ GIT_SHA="$(git rev-parse --short HEAD 2>/dev/null || echo unknown)"
 DIST_DIR="${DIST_DIR:-dist}"
 ARCHIVE_TGZ="sp3d-${VERSION}-${GIT_SHA}.tar.gz"
 ARCHIVE_ZIP="sp3d-${VERSION}-${GIT_SHA}.zip"
+SIGN_RELEASE="${SIGN_RELEASE:-0}"
+SIGN_TOOL="${SIGN_TOOL:-auto}"
 BUILT_AT="$(date -u "+%Y-%m-%dT%H:%M:%SZ")"
 GIT_DIRTY="unknown"
 if git diff --quiet --ignore-submodules -- 2>/dev/null && git diff --cached --quiet --ignore-submodules -- 2>/dev/null; then
@@ -61,6 +63,9 @@ spinel=${SPINEL}
 spinel_version=${SPINEL_VERSION}
 archive_tar_gz=${ARCHIVE_TGZ}
 archive_zip=${ARCHIVE_ZIP}
+signing=${SIGN_RELEASE}
+sign_tool=${SIGN_TOOL}
+signatures=SIGNATURES.txt
 generated_files=sp3d,sp3d_all.rb,README.md,BUILD_INFO,MANIFEST.txt,SHA256SUMS,${ARCHIVE_TGZ},${ARCHIVE_ZIP}
 binary=sp3d
 bundle=sp3d_all.rb
@@ -81,5 +86,28 @@ EOF
     exit 2
   fi
 )
+
+if [ "$SIGN_RELEASE" = "1" ]; then
+  (
+    cd "$DIST_DIR"
+    : > SIGNATURES.txt
+    sign_file() {
+      file="$1"
+      if { [ "$SIGN_TOOL" = "minisign" ] || [ "$SIGN_TOOL" = "auto" ]; } && [ -n "${MINISIGN_KEY:-}" ] && command -v minisign >/dev/null 2>&1; then
+        minisign -S -s "$MINISIGN_KEY" -m "$file"
+        echo "$file.minisig" >> SIGNATURES.txt
+      elif { [ "$SIGN_TOOL" = "gpg" ] || [ "$SIGN_TOOL" = "auto" ]; } && command -v gpg >/dev/null 2>&1; then
+        gpg --batch --yes --armor --detach-sign "$file"
+        echo "$file.asc" >> SIGNATURES.txt
+      else
+        echo "No signing tool available. Set SIGN_TOOL=gpg or SIGN_TOOL=minisign with MINISIGN_KEY." >&2
+        exit 2
+      fi
+    }
+    sign_file SHA256SUMS
+    sign_file "$ARCHIVE_TGZ"
+    sign_file "$ARCHIVE_ZIP"
+  )
+fi
 
 echo "release_dir=$DIST_DIR"

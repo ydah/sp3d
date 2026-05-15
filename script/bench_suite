@@ -12,6 +12,7 @@ BASELINE=""
 MAX_REGRESSION=""
 MIN_RAY_RATE=""
 UPDATE_BASELINE=""
+HISTORY="${BENCH_HISTORY:-}"
 SCENES=""
 
 while [ "$#" -gt 0 ]; do
@@ -34,6 +35,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --update-baseline)
       UPDATE_BASELINE="$2"
+      shift 2
+      ;;
+    --history)
+      HISTORY="$2"
       shift 2
       ;;
     *)
@@ -59,16 +64,33 @@ else
   mkdir -p "$(dirname "$RESULTS")"
 fi
 
-printf 'scene\twidth\theight\truns\telapsed_avg\tray_rate\n' > "$RESULTS"
+printf 'scene\twidth\theight\truns\telapsed_avg\tray_rate\telapsed_median\n' > "$RESULTS"
 for scene in $SCENES; do
   bench_output=$(ruby build/sp3d_all.rb bench "$scene" -w "$WIDTH" -h "$HEIGHT" --runs "$RUNS" --warmup "$WARMUP")
   printf '%s\n' "$bench_output" >&2
   elapsed_avg=$(printf '%s\n' "$bench_output" | awk -F= '/^elapsed_avg=/{ gsub(/s/, "", $2); print $2 }')
+  elapsed_median=$(printf '%s\n' "$bench_output" | awk -F= '/^elapsed_median=/{ gsub(/s/, "", $2); print $2 }')
   ray_rate=$(printf '%s\n' "$bench_output" | awk -F= '/^ray_rate=/{ print $2 }')
-  printf '%s\t%s\t%s\t%s\t%s\t%s\n' "$scene" "$WIDTH" "$HEIGHT" "$RUNS" "$elapsed_avg" "$ray_rate" >> "$RESULTS"
+  printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' "$scene" "$WIDTH" "$HEIGHT" "$RUNS" "$elapsed_avg" "$ray_rate" "$elapsed_median" >> "$RESULTS"
 done
 
 cat "$RESULTS"
+
+if [ -n "$HISTORY" ]; then
+  mkdir -p "$(dirname "$HISTORY")"
+  if [ ! -f "$HISTORY" ]; then
+    printf 'timestamp\thost\truby\tscene\twidth\theight\truns\telapsed_avg\tray_rate\telapsed_median\n' > "$HISTORY"
+  fi
+  timestamp=$(date -u "+%Y-%m-%dT%H:%M:%SZ")
+  host=$(hostname 2>/dev/null || echo unknown)
+  ruby_version=$(ruby -v | tr '\t' ' ')
+  awk -F '\t' -v timestamp="$timestamp" -v host="$host" -v ruby_version="$ruby_version" '
+    FNR > 1 {
+      printf("%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\t%s\n", timestamp, host, ruby_version, $1, $2, $3, $4, $5, $6, $7)
+    }
+  ' "$RESULTS" >> "$HISTORY"
+  echo "bench_history=$HISTORY"
+fi
 
 if [ -n "$MIN_RAY_RATE" ]; then
   awk -F '\t' -v min_ray_rate="$MIN_RAY_RATE" '

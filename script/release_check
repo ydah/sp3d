@@ -41,6 +41,7 @@ fi
 
 ARCHIVE_TGZ="$(awk -F= '/^archive_tar_gz=/{print $2}' "$DIST_DIR/MANIFEST.txt")"
 ARCHIVE_ZIP="$(awk -F= '/^archive_zip=/{print $2}' "$DIST_DIR/MANIFEST.txt")"
+SIGNING="$(awk -F= '/^signing=/{print $2}' "$DIST_DIR/MANIFEST.txt")"
 
 if [ -z "$ARCHIVE_TGZ" ] || [ ! -f "$DIST_DIR/$ARCHIVE_TGZ" ]; then
   echo "missing tar archive declared in manifest" >&2
@@ -60,6 +61,25 @@ elif command -v zip >/dev/null 2>&1; then
 else
   echo "No zip checker found." >&2
   exit 2
+fi
+
+if [ "$SIGNING" = "1" ]; then
+  if [ ! -f "$DIST_DIR/SIGNATURES.txt" ]; then
+    echo "release manifest declares signing=1 but SIGNATURES.txt is missing" >&2
+    exit 2
+  fi
+  if ! grep -q '^SHA256SUMS\.' "$DIST_DIR/SIGNATURES.txt"; then
+    echo "SIGNATURES.txt missing SHA256SUMS signature entry" >&2
+    exit 2
+  fi
+  if ! grep -q "^$ARCHIVE_TGZ\\." "$DIST_DIR/SIGNATURES.txt"; then
+    echo "SIGNATURES.txt missing tar archive signature entry" >&2
+    exit 2
+  fi
+  if ! grep -q "^$ARCHIVE_ZIP\\." "$DIST_DIR/SIGNATURES.txt"; then
+    echo "SIGNATURES.txt missing zip archive signature entry" >&2
+    exit 2
+  fi
 fi
 
 (
