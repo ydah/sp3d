@@ -1,0 +1,30 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+  workflow_dispatch:
+
+jobs:
+  cruby:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - run: make ci
+
+  spinel-parity:
+    runs-on: ubuntu-latest
+    if: github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - run: git clone https://github.com/matz/spinel ../spinel
+      - run: make -C ../spinel deps
+      - run: make -C ../spinel
+      - run: SPINEL_BIN=../spinel/spinel make full-check
+      - run: SP3D_BIN=./sp3d script/golden check

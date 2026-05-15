@@ -159,6 +159,29 @@ def render_tiles_smoke
   raise "render-tiles manifest missing checksum" unless data.include?("output_checksum=")
 end
 
+def mesh_transform_smoke
+  obj = "#{OUT}/transform.obj"
+  scene = "#{OUT}/transform.sp3d"
+  File.write(obj, [
+    "v -0.5 -0.5 0",
+    "v 0.5 -0.5 0",
+    "v 0 0.5 0",
+    "vn 0 0 1",
+    "f 1//1 2//1 3//1"
+  ].join("\n") + "\n")
+  File.write(scene, [
+    "format_version 1",
+    "camera 0 0 3 0 0 0 45",
+    "background 0 0 0",
+    "material default 0.8 0.7 0.6 lambert 0.5",
+    "light_point 2 3 2 1 1 1 20",
+    "mesh_obj_transform transform.obj default 1 1 1 0 45 0 0 0 0"
+  ].join("\n") + "\n")
+  run("#{BIN} validate #{scene}")
+  run("#{BIN} render #{scene} -o #{OUT}/transform.ppm -w 8 -h 8 --samples 1")
+  raise "empty transform output" if File.read("#{OUT}/transform.ppm").empty?
+end
+
 def animate_smoke
   manifest = "#{OUT}/anim.manifest.txt"
   camera_path = "#{OUT}/camera.path"
@@ -187,6 +210,7 @@ def main
   stitch_smoke
   parser_warning_smoke
   render_tiles_smoke
+  mesh_transform_smoke
   animate_smoke
   puts "all tests passed"
 end

@@ -134,11 +134,147 @@ def read_index(data, offset, component_type)
   data.getbyte(offset)
 end
 
+def identity_matrix
+  [
+    1.0, 0.0, 0.0, 0.0,
+    0.0, 1.0, 0.0, 0.0,
+    0.0, 0.0, 1.0, 0.0,
+    0.0, 0.0, 0.0, 1.0
+  ]
+end
+
+def multiply_matrix(a, b)
+  out = Array.new(16, 0.0)
+  row = 0
+  while row < 4
+    col = 0
+    while col < 4
+      sum = 0.0
+      i = 0
+      while i < 4
+        sum += a[row * 4 + i] * b[i * 4 + col]
+        i += 1
+      end
+      out[row * 4 + col] = sum
+      col += 1
+    end
+    row += 1
+  end
+  out
+end
+
+def trs_matrix(node)
+  if node["matrix"]
+    m = node["matrix"].map(&:to_f)
+    return [
+      m[0], m[4], m[8], m[12],
+      m[1], m[5], m[9], m[13],
+      m[2], m[6], m[10], m[14],
+      m[3], m[7], m[11], m[15]
+    ]
+  end
+
+  translation = node.fetch("translation", [0.0, 0.0, 0.0])
+  rotation = node.fetch("rotation", [0.0, 0.0, 0.0, 1.0])
+  scale = node.fetch("scale", [1.0, 1.0, 1.0])
+  x = rotation[0].to_f
+  y = rotation[1].to_f
+  z = rotation[2].to_f
+  w = rotation[3].to_f
+  sx = scale[0].to_f
+  sy = scale[1].to_f
+  sz = scale[2].to_f
+  tx = translation[0].to_f
+  ty = translation[1].to_f
+  tz = translation[2].to_f
+
+  [
+    (1.0 - 2.0 * y * y - 2.0 * z * z) * sx, (2.0 * x * y - 2.0 * z * w) * sy, (2.0 * x * z + 2.0 * y * w) * sz, tx,
+    (2.0 * x * y + 2.0 * z * w) * sx, (1.0 - 2.0 * x * x - 2.0 * z * z) * sy, (2.0 * y * z - 2.0 * x * w) * sz, ty,
+    (2.0 * x * z - 2.0 * y * w) * sx, (2.0 * y * z + 2.0 * x * w) * sy, (1.0 - 2.0 * x * x - 2.0 * y * y) * sz, tz,
+    0.0, 0.0, 0.0, 1.0
+  ]
+end
+
+def collect_node_instances(root, node_index, parent_matrix, instances)
+  node = root.fetch("nodes", [])[node_index]
+  return if node.nil?
+  matrix = multiply_matrix(parent_matrix, trs_matrix(node))
+  instances << [node["mesh"].to_i, matrix] if node.key?("mesh")
+  node.fetch("children", []).each do |child|
+    collect_node_instances(root, child.to_i, matrix, instances)
+  end
+end
+
+def mesh_instances(root)
+  instances = []
+  scenes = root.fetch("scenes", [])
+  scene = scenes[root.fetch("scene", 0)]
+  if scene
+    scene.fetch("nodes", []).each do |node|
+      collect_node_instances(root, node.to_i, identity_matrix, instances)
+    end
+  end
+  if instances.empty?
+    index = 0
+    while index < root.fetch("meshes", []).length
+      instances << [index, identity_matrix]
+      index += 1
+    end
+  end
+  instances
+end
+
+def transform_point(matrix, point)
+  x = point[0].to_f
+  y = point[1].to_f
+  z = point[2].to_f
+  [
+    matrix[0] * x + matrix[1] * y + matrix[2] * z + matrix[3],
+    matrix[4] * x + matrix[5] * y + matrix[6] * z + matrix[7],
+    matrix[8] * x + matrix[9] * y + matrix[10] * z + matrix[11]
+  ]
+end
+
+def transform_normal(matrix, normal)
+  x = normal[0].to_f
+  y = normal[1].to_f
+  z = normal[2].to_f
+  nx = matrix[0] * x + matrix[1] * y + matrix[2] * z
+  ny = matrix[4] * x + matrix[5] * y + matrix[6] * z
+  nz = matrix[8] * x + matrix[9] * y + matrix[10] * z
+  length = Math.sqrt(nx * nx + ny * ny + nz * nz)
+  return [0.0, 1.0, 0.0] if length <= 0.0
+  [nx / length, ny / length, nz / length]
+end
+
+def material_texture_path(root, material, dir)
+  pbr = material.fetch("pbrMetallicRoughness", {})
+  texture_ref = pbr["baseColorTexture"]
+  return "" if texture_ref.nil?
+  texture = root.fetch("textures", [])[texture_ref["index"].to_i]
+  return "" if texture.nil?
+  image = root.fetch("images", [])[texture["source"].to_i]
+  return "" if image.nil?
+  uri = image["uri"].to_s
+  return "" if uri.empty? || uri.start_with?("data:")
+  File.expand_path(uri, dir)
+end
+
+def material_color(material)
+  pbr = material.fetch("pbrMetallicRoughness", {})
+  factor = pbr.fetch("baseColorFactor", [0.8, 0.8, 0.8, 1.0])
+  [factor[0].to_f, factor[1].to_f, factor[2].to_f, factor[3].to_f]
+end
+
 vertices = []
 normals = []
 uvs = []
 faces = []
-(root["meshes"] || []).each do |mesh|
+materials_used = {}
+mesh_instances(root).each do |mesh_index, transform|
+  mesh = root.fetch("meshes", [])[mesh_index]
+  next if mesh.nil?
   (mesh["primitives"] || []).each do |primitive|
     if primitive.fetch("mode", 4) != 4
       warn "only TRIANGLES primitives are supported"
@@ -150,12 +286,13 @@ faces = []
     material_index = primitive["material"]
     material = material_index.nil? ? nil : root.fetch("materials", [])[material_index.to_i]
     material_name = material ? material.fetch("name", "material_#{material_index}") : "default"
+    materials_used[material_name] = material if material
     base = vertices.length
     normal_base = normals.length
     uv_base = uvs.length
     positions = read_vec3(root, buffers, position_accessor, "POSITION")
-    positions.each { |position| vertices << position }
-    read_vec3(root, buffers, attributes["NORMAL"], "NORMAL").each { |normal| normals << normal } if attributes["NORMAL"]
+    positions.each { |position| vertices << transform_point(transform, position) }
+    read_vec3(root, buffers, attributes["NORMAL"], "NORMAL").each { |normal| normals << transform_normal(transform, normal) } if attributes["NORMAL"]
     read_vec2(root, buffers, attributes["TEXCOORD_0"]).each { |uv| uvs << uv } if attributes["TEXCOORD_0"]
     count = positions.length
     index_accessor = primitive["indices"]
@@ -180,8 +317,11 @@ faces = []
 end
 
 FileUtils.mkdir_p(File.dirname(output)) unless File.dirname(output) == "."
+mtl_output = output.sub(/\.obj\z/i, ".mtl")
+mtl_name = File.basename(mtl_output)
 File.open(output, "w") do |io|
   io.puts "# generated by script/import_gltf"
+  io.puts "mtllib #{mtl_name}" if !materials_used.empty?
   vertices.each { |v| io.puts "v #{v[0]} #{v[1]} #{v[2]}" }
   uvs.each { |uv| io.puts "vt #{uv[0]} #{uv[1]}" }
   normals.each { |n| io.puts "vn #{n[0]} #{n[1]} #{n[2]}" }
@@ -199,6 +339,21 @@ File.open(output, "w") do |io|
       io.puts "f #{f[0]}//#{f[6]} #{f[1]}//#{f[7]} #{f[2]}//#{f[8]}"
     else
       io.puts "f #{f[0]} #{f[1]} #{f[2]}"
+    end
+  end
+end
+
+if !materials_used.empty?
+  File.open(mtl_output, "w") do |io|
+    io.puts "# generated by script/import_gltf"
+    materials_used.each do |name, material|
+      color = material_color(material)
+      io.puts "newmtl #{name}"
+      io.puts "Kd #{color[0]} #{color[1]} #{color[2]}"
+      io.puts "d #{color[3]}" if color[3] < 1.0
+      texture = material_texture_path(root, material, dir)
+      io.puts "map_Kd #{texture}" if !texture.empty?
+      io.puts
     end
   end
 end

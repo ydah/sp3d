@@ -18,6 +18,60 @@ def escape_template(value)
   value.to_s.gsub("\\", "\\\\").gsub("`", "\\`").gsub("${", "\\${")
 end
 
+def whitespace_byte?(byte)
+  byte == 9 || byte == 10 || byte == 13 || byte == 32
+end
+
+def read_token(bytes, index)
+  index += 1 while index < bytes.length && whitespace_byte?(bytes[index])
+  return [nil, index] if index >= bytes.length
+  if bytes[index] == 35
+    index += 1
+    index += 1 while index < bytes.length && bytes[index] != 10
+    return read_token(bytes, index)
+  end
+  start = index
+  index += 1 while index < bytes.length && !whitespace_byte?(bytes[index])
+  [bytes[start...index].pack("C*"), index]
+end
+
+def ppm_payload(path)
+  data = File.binread(path)
+  bytes = data.bytes
+  magic, index = read_token(bytes, 0)
+  return data if magic == "P3"
+  raise "preview supports P3/P6 PPM: #{path}" if magic != "P6"
+
+  width, index = read_token(bytes, index)
+  height, index = read_token(bytes, index)
+  max, index = read_token(bytes, index)
+  index += 1 while index < bytes.length && whitespace_byte?(bytes[index])
+  pixel_count = width.to_i * height.to_i * 3
+  pixels = bytes[index, pixel_count]
+  raise "invalid P6 pixel payload: #{path}" if pixels.nil? || pixels.length < pixel_count
+
+  lines = ["P3", "#{width} #{height}", max.to_s]
+  row = []
+  i = 0
+  while i < pixels.length
+    row << pixels[i].to_s
+    if row.length >= 18
+      lines << row.join(" ")
+      row = []
+    end
+    i += 1
+  end
+  lines << row.join(" ") if !row.empty?
+  lines.join("\n") + "\n"
+end
+
+def item_group(path)
+  base = File.basename(path)
+  return "tile" if base =~ /tile[_-]\d+[_-]\d+/
+  return "frame" if base =~ /\d{4}\.ppm\z/
+  "image"
+end
+
 def manifest_inputs(path)
   return [path] unless path.end_with?(".manifest.txt") || path.end_with?(".manifest")
   return [path] unless File.exist?(path)
@@ -41,9 +95,10 @@ end
 
 inputs = raw_inputs.flat_map { |input| manifest_inputs(input) }
 items = inputs.map do |input|
-  data = File.read(input)
+  data = ppm_payload(input)
   {
     "name" => input,
+    "group" => item_group(input),
     "name_js" => escape_template(input),
     "ppm" => escape_template(data)
   }
@@ -53,6 +108,7 @@ cards = items.each_with_index.map do |item, i|
   <<~HTML
     <section class="card">
       <h2>#{escape_html(item["name"])}</h2>
+      <p class="tag">#{escape_html(item["group"])}</p>
       <canvas id="preview#{i}"></canvas>
     </section>
   HTML
@@ -83,6 +139,7 @@ html = <<~HTML
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; }
     .card { border: 1px solid var(--line); background: color-mix(in srgb, var(--panel), transparent 8%); padding: 16px; box-shadow: 0 30px 90px rgba(0,0,0,.35); }
     .card h2 { font-size: 15px; color: var(--muted); overflow-wrap: anywhere; }
+    .tag { display: inline-block; border: 1px solid var(--line); border-radius: 999px; padding: 4px 10px; margin: 0 0 12px; font-size: 12px; text-transform: uppercase; letter-spacing: .08em; }
     .diff-card { grid-column: 1 / -1; }
     canvas { width: 100%; image-rendering: pixelated; background: #000; }
   </style>

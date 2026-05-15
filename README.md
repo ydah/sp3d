@@ -28,13 +28,14 @@ SPINEL_BIN=../spinel/spinel make release
 - hard and sampled soft shadows
 - sky gradient backgrounds
 - OBJ/MTL import with `v`, `vt`, `vn`, `g`, `o`, `s`, `usemtl`, `mtllib`, polygon triangulation, and `map_Kd`
-- external glTF/GLB to OBJ import helper for triangle meshes
+- external glTF/GLB to OBJ/MTL import helper for triangle meshes, node transforms, and base color textures
 - checker and bilinear P3/P6 PPM textures with PNG/JPEG import helper
 - environment maps, alpha cutouts, normal/bump maps, and animation camera paths
 - sphere and triangle BVH acceleration
 - point, directional, and rectangular area lights
 - exposure, gamma, Reinhard/ACES tone mapping, deterministic seed, stratified sampling, diffuse bounces, strict accumulation resume, box denoise, progress output, and adaptive sampling
 - scene `lint` and `inspect` with optional lint rule suppression
+- golden fixture management and optional Spinel parity CI workflow
 - structure-preserving dependency packaging with lockfiles, tiled rendering with resume, tile stitching, render manifests, and release scripts
 - P3 text PPM output and P6 binary PPM output
 
@@ -104,11 +105,12 @@ include relative_scene_path
 preset studio
 preset sky_day
 mesh_obj relative_obj_path fallback_material_name scale tx ty tz
+mesh_obj_transform relative_obj_path fallback_material_name sx sy sz rx ry rz tx ty tz
 ```
 
 Unknown scene commands or invalid arguments cause parse errors with line numbers. Unknown OBJ/MTL commands are collected as lint warnings, and `--strict-scene` promotes them to validation errors.
 Material `kind` is `lambert`, `mirror`, `metal`, `glass`, or `emissive`.
-OBJ import supports `v`, `vt`, `vn`, `g`, `o`, `s`, `usemtl`, `mtllib`, and `f` records, and triangulates polygon faces with a fan. MTL accepts `Ka`, `Kd`, `Ke`, `Ks`, `Ns`, `Ni`, `d`, `Tr`, `Tf`, `illum`, `map_Kd`, `map_d`, `map_Bump`, and `bump`. PPM texture inputs accept P3 and P6. Texture filters are `nearest` or `bilinear`; wrap modes are `repeat`, `clamp`, or `mirror`.
+OBJ import supports `v`, `vt`, `vn`, `g`, `o`, `s`, `usemtl`, `mtllib`, and `f` records, and triangulates polygon faces with a fan. `mesh_obj_transform` applies non-uniform scale, XYZ Euler rotation in degrees, and translation before building triangles. MTL accepts `Ka`, `Kd`, `Ke`, `Ks`, `Ns`, `Ni`, `d`, `Tr`, `Tf`, `illum`, `map_Kd`, `map_d`, `map_Bump`, and `bump`. PPM texture inputs accept P3 and P6. Texture filters are `nearest` or `bilinear`; wrap modes are `repeat`, `clamp`, or `mirror`.
 
 ## Build (Spinel)
 
@@ -209,6 +211,8 @@ make test-spinel-p6
 make test-suite
 make golden-check
 make golden-update
+make spinel-golden
+make ci
 make full-check
 make check
 make release
@@ -231,11 +235,11 @@ script/preview out/advanced.manifest.txt out/preview.html
 
 `package` preserves the dependency directory structure under the package directory, rewrites `.sp3d`, `.obj`, and `.mtl` references to remain relative inside the package, writes `sp3d.lock`, and can verify the packaged scene with `--verify`. Render manifests include checksums for reproducibility. `render-tiles` in the Spinel-compatible binary uses safe sequential rendering, while `script/render_tiles` provides CRuby shell-level parallelism with `--jobs`. `stitch` supports smaller edge tiles from non-divisible image sizes.
 
-`script/import_gltf` is a lightweight glTF/GLB-to-OBJ helper for external `.bin`, data URI, and GLB binary buffers with triangle POSITION/index data. It intentionally stays outside the Spinel runtime because JSON and binary glTF handling are toolchain concerns, not renderer core concerns.
+`script/import_gltf` is a lightweight glTF/GLB-to-OBJ/MTL helper for external `.bin`, data URI, and GLB binary buffers with triangle POSITION/index data. It applies glTF node transforms and writes basic `Kd`, `d`, and `map_Kd` material data when available. It intentionally stays outside the Spinel runtime because JSON and binary glTF handling are toolchain concerns, not renderer core concerns.
 
 Lint rule files support `disable=unused_material`, `disable=unused_texture`, `disable=no_lights`, `disable=unsupported_format_version`, `disable=unknown_obj_command`, `disable=unknown_mtl_command`, and `disable=parser_warning`.
 
-`script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` to run the same golden workflow against a Spinel-built binary.
+`script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` or run `make spinel-golden` to run the same golden workflow against a Spinel-built binary. The GitHub Actions workflow runs CRuby checks on push/PR and exposes a manual Spinel parity job.
 
 Animation camera path files use one camera per line:
 

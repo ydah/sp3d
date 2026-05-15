@@ -155,6 +155,21 @@ class SceneParser
         ty = parse_float(path, line_no, parts[5])
         tz = parse_float(path, line_no, parts[6])
         parse_obj_file(scene, obj_path, material, scale, tx, ty, tz, path, line_no)
+      when "mesh_obj_transform"
+        expect_args!(cmd, path, line_no, arg_count, 11)
+        obj_path = resolve_path(path, parts[1])
+        material = scene.material_index(parts[2])
+        scene_error("#{path}:#{line_no}: material not found: #{parts[2]}") if material < 0
+        sx = parse_float(path, line_no, parts[3])
+        sy = parse_float(path, line_no, parts[4])
+        sz = parse_float(path, line_no, parts[5])
+        rx = parse_float(path, line_no, parts[6])
+        ry = parse_float(path, line_no, parts[7])
+        rz = parse_float(path, line_no, parts[8])
+        tx = parse_float(path, line_no, parts[9])
+        ty = parse_float(path, line_no, parts[10])
+        tz = parse_float(path, line_no, parts[11])
+        parse_obj_file_transform(scene, obj_path, material, sx, sy, sz, rx, ry, rz, tx, ty, tz, path, line_no)
       else
         scene_error("#{path}:#{line_no}: unknown command: #{cmd}")
       end
@@ -295,6 +310,10 @@ class SceneParser
   end
 
   def parse_obj_file(scene, obj_path, default_material, scale, tx, ty, tz, source_path, source_line)
+    parse_obj_file_transform(scene, obj_path, default_material, scale, scale, scale, 0.0, 0.0, 0.0, tx, ty, tz, source_path, source_line)
+  end
+
+  def parse_obj_file_transform(scene, obj_path, default_material, sx, sy, sz, rx, ry, rz, tx, ty, tz, source_path, source_line)
     unless File.exist?(obj_path)
       file_error("obj file not found: #{obj_path}")
     end
@@ -317,10 +336,12 @@ class SceneParser
         if parts.length < 4
           scene_error("#{obj_path}:#{line_no}: vertex requires 3 values")
         end
-        x = parse_float(obj_path, line_no, parts[1]) * scale + tx
-        y = parse_float(obj_path, line_no, parts[2]) * scale + ty
-        z = parse_float(obj_path, line_no, parts[3]) * scale + tz
-        vertices << Vec3.new(x, y, z)
+        vertices << transform_point(
+          parse_float(obj_path, line_no, parts[1]),
+          parse_float(obj_path, line_no, parts[2]),
+          parse_float(obj_path, line_no, parts[3]),
+          sx, sy, sz, rx, ry, rz, tx, ty, tz
+        )
       elsif cmd == "vt"
         if parts.length < 3
           scene_error("#{obj_path}:#{line_no}: texture coordinate requires 2 values")
@@ -330,11 +351,12 @@ class SceneParser
         if parts.length < 4
           scene_error("#{obj_path}:#{line_no}: normal requires 3 values")
         end
-        normals << Vec3.new(
+        normals << transform_normal(
           parse_float(obj_path, line_no, parts[1]),
           parse_float(obj_path, line_no, parts[2]),
-          parse_float(obj_path, line_no, parts[3])
-        ).normalize
+          parse_float(obj_path, line_no, parts[3]),
+          rx, ry, rz
+        )
       elsif cmd == "mtllib"
         if parts.length < 2
           scene_error("#{obj_path}:#{line_no}: mtllib requires path")
@@ -404,6 +426,43 @@ class SceneParser
         scene.add_warning("unknown_obj_command:#{obj_path}:#{line_no}:#{cmd}")
       end
     end
+  end
+
+  def transform_point(x, y, z, sx, sy, sz, rx, ry, rz, tx, ty, tz)
+    p = Vec3.new(x * sx, y * sy, z * sz)
+    p = rotate_x(p, rx)
+    p = rotate_y(p, ry)
+    p = rotate_z(p, rz)
+    Vec3.new(p.x + tx, p.y + ty, p.z + tz)
+  end
+
+  def transform_normal(x, y, z, rx, ry, rz)
+    n = Vec3.new(x, y, z)
+    n = rotate_x(n, rx)
+    n = rotate_y(n, ry)
+    n = rotate_z(n, rz)
+    n.normalize
+  end
+
+  def rotate_x(v, degrees)
+    radians = degrees * Math::PI / 180.0
+    c = Math.cos(radians)
+    s = Math.sin(radians)
+    Vec3.new(v.x, v.y * c - v.z * s, v.y * s + v.z * c)
+  end
+
+  def rotate_y(v, degrees)
+    radians = degrees * Math::PI / 180.0
+    c = Math.cos(radians)
+    s = Math.sin(radians)
+    Vec3.new(v.x * c + v.z * s, v.y, -v.x * s + v.z * c)
+  end
+
+  def rotate_z(v, degrees)
+    radians = degrees * Math::PI / 180.0
+    c = Math.cos(radians)
+    s = Math.sin(radians)
+    Vec3.new(v.x * c - v.y * s, v.x * s + v.y * c, v.z)
   end
 
   def parse_obj_ref(path, line_no, token, vertex_count, uv_count, normal_count)
