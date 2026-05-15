@@ -39,6 +39,29 @@ if ! grep -q '^spinel_version=' "$DIST_DIR/MANIFEST.txt"; then
   exit 2
 fi
 
+ARCHIVE_TGZ="$(awk -F= '/^archive_tar_gz=/{print $2}' "$DIST_DIR/MANIFEST.txt")"
+ARCHIVE_ZIP="$(awk -F= '/^archive_zip=/{print $2}' "$DIST_DIR/MANIFEST.txt")"
+
+if [ -z "$ARCHIVE_TGZ" ] || [ ! -f "$DIST_DIR/$ARCHIVE_TGZ" ]; then
+  echo "missing tar archive declared in manifest" >&2
+  exit 2
+fi
+
+if [ -z "$ARCHIVE_ZIP" ] || [ ! -f "$DIST_DIR/$ARCHIVE_ZIP" ]; then
+  echo "missing zip archive declared in manifest" >&2
+  exit 2
+fi
+
+tar -tzf "$DIST_DIR/$ARCHIVE_TGZ" >/dev/null
+if command -v unzip >/dev/null 2>&1; then
+  unzip -tq "$DIST_DIR/$ARCHIVE_ZIP" >/dev/null
+elif command -v zip >/dev/null 2>&1; then
+  zip -T "$DIST_DIR/$ARCHIVE_ZIP" >/dev/null
+else
+  echo "No zip checker found." >&2
+  exit 2
+fi
+
 (
   cd "$DIST_DIR"
   if command -v shasum >/dev/null 2>&1; then
