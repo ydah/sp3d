@@ -9,6 +9,7 @@ RUNS="${RUNS:-3}"
 WARMUP="${WARMUP:-1}"
 OUTPUT=""
 BASELINE=""
+MAX_REGRESSION=""
 SCENES=""
 
 while [ "$#" -gt 0 ]; do
@@ -19,6 +20,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --baseline)
       BASELINE="$2"
+      shift 2
+      ;;
+    --max-regression)
+      MAX_REGRESSION="$2"
       shift 2
       ;;
     *)
@@ -51,7 +56,7 @@ done
 cat "$RESULTS"
 
 if [ -n "$BASELINE" ]; then
-  awk -F '\t' '
+  awk -F '\t' -v max_regression="$MAX_REGRESSION" '
     NR == FNR {
       if (NR > 1) baseline[$1] = $5
       next
@@ -59,6 +64,10 @@ if [ -n "$BASELINE" ]; then
     FNR > 1 && ($1 in baseline) && baseline[$1] > 0 {
       delta = (($5 - baseline[$1]) / baseline[$1]) * 100.0
       printf("bench_delta\t%s\t%.2f%%\n", $1, delta)
+      if (max_regression != "" && delta > max_regression) failed = 1
+    }
+    END {
+      if (failed) exit 3
     }
   ' "$BASELINE" "$RESULTS"
 fi

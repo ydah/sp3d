@@ -20,20 +20,20 @@ SPINEL_BIN=../spinel/spinel make release
 ## Features
 
 - `.sp3d` scene format parser
-- CLI commands: `render`, `validate`, `lint`, `inspect`, `package`, `stitch`, `bench`, `doctor`, `version`
+- CLI commands: `render`, `render-tiles`, `animate`, `validate`, `lint`, `inspect`, `package`, `stitch`, `bench`, `doctor`, `version`
 - sphere/plane/triangle intersections
 - pinhole camera and depth of field
 - Lambert diffuse shading
 - Lambert, mirror, metal, glass, and emissive materials
 - hard and sampled soft shadows
 - sky gradient backgrounds
-- OBJ/MTL import with `v`, `vt`, `vn`, `usemtl`, `mtllib`, polygon triangulation, and P3 PPM `map_Kd`
-- checker and P3 PPM textures
+- OBJ/MTL import with `v`, `vt`, `vn`, `g`, `o`, `s`, `usemtl`, `mtllib`, polygon triangulation, and `map_Kd`
+- checker and P3/P6 PPM textures with PNG/JPEG import helper
 - sphere and triangle BVH acceleration
 - point, directional, and rectangular area lights
 - exposure, gamma, Reinhard tone mapping, deterministic seed, stratified sampling, diffuse bounces, progress output, and adaptive sampling
 - scene `lint` and `inspect`
-- structure-preserving dependency packaging, tiled rendering with resume, tile stitching, render manifests, and release scripts
+- structure-preserving dependency packaging with lockfiles, tiled rendering with resume, tile stitching, render manifests, and release scripts
 - P3 text PPM output and P6 binary PPM output
 
 ## CLI
@@ -43,10 +43,12 @@ ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 6
 ruby build/sp3d_all.rb render scenes/reflections.sp3d -o out/reflections.ppm -w 800 -h 600 --samples 1 --max-depth 2 --shadow-samples 4
 ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced.ppm -w 800 -h 600 --samples 8 --max-depth 4 --shadow-samples 8 --tone-map reinhard --adaptive-threshold 0.01 --sampler stratified --diffuse-bounces 1 --progress --manifest out/advanced.manifest.txt --seed 42
 ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced_tile.ppm -w 800 -h 600 --tile-size 256 --tile-x 1 --tile-y 0
+ruby build/sp3d_all.rb render-tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm -w 800 -h 600 --tile-size 256 --jobs 4 --resume --manifest out/advanced_tiles.manifest.txt
+ruby build/sp3d_all.rb animate scenes/spheres.sp3d --frames 120 --frame-template out/turntable_%f.ppm -w 800 -h 600 --samples 4 --manifest out/turntable.manifest.txt
 ruby build/sp3d_all.rb validate scenes/spheres.sp3d
 ruby build/sp3d_all.rb lint scenes/advanced.sp3d
 ruby build/sp3d_all.rb inspect scenes/advanced.sp3d
-ruby build/sp3d_all.rb package scenes/advanced.sp3d -o out/package
+ruby build/sp3d_all.rb package scenes/advanced.sp3d -o out/package --verify
 ruby build/sp3d_all.rb stitch out/tiles/tile_%x_%y.ppm -o out/final.ppm --tiles-x 4 --tiles-y 3 --format p3
 ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --runs 5 --warmup 1
 ruby build/sp3d_all.rb doctor
@@ -92,7 +94,7 @@ mesh_obj relative_obj_path fallback_material_name scale tx ty tz
 
 Unknown scene commands or invalid arguments cause parse errors with line numbers. Unknown OBJ/MTL commands are collected as lint warnings, and `--strict-scene` promotes them to validation errors.
 Material `kind` is `lambert`, `mirror`, `metal`, `glass`, or `emissive`.
-OBJ import supports `v`, `vt`, `vn`, `usemtl`, `mtllib`, and `f` records, and triangulates polygon faces with a fan. MTL `map_Kd` accepts text P3 PPM textures.
+OBJ import supports `v`, `vt`, `vn`, `g`, `o`, `s`, `usemtl`, `mtllib`, and `f` records, and triangulates polygon faces with a fan. MTL accepts `Ka`, `Kd`, `Ke`, `Ks`, `Ns`, `Ni`, `d`, `Tr`, `Tf`, `illum`, and `map_Kd`. `map_Kd` accepts P3 and P6 PPM textures.
 
 ## Build (Spinel)
 
@@ -201,11 +203,12 @@ Utility scripts:
 ```bash
 script/render_tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm --tile-size 256 --jobs 4 --resume --manifest out/advanced_tiles.manifest.txt --tone-map reinhard --sampler stratified --seed 42
 script/bench_suite --output out/bench.tsv
-script/bench_suite --baseline out/bench_baseline.tsv --output out/bench_current.tsv
+script/bench_suite --baseline out/bench_baseline.tsv --output out/bench_current.tsv --max-regression 10
+script/import_texture assets/source.png assets/textures/source.ppm
 script/convert_ppm out/spheres.ppm out/spheres.png
 ```
 
-`package` preserves the dependency directory structure under the package directory and rewrites `.sp3d`, `.obj`, and `.mtl` references to remain relative inside the package. `render_tiles` writes per-tile render manifests and an aggregate tile manifest, and `stitch` supports smaller edge tiles from non-divisible image sizes.
+`package` preserves the dependency directory structure under the package directory, rewrites `.sp3d`, `.obj`, and `.mtl` references to remain relative inside the package, writes `sp3d.lock`, and can verify the packaged scene with `--verify`. Render manifests include checksums for reproducibility. `render-tiles` writes per-tile render manifests and an aggregate tile manifest, and `stitch` supports smaller edge tiles from non-divisible image sizes.
 
 ## Troubleshooting
 
