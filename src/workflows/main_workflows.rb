@@ -69,7 +69,7 @@ class PackageWorkflow
 end
 
 class RenderWorkflow
-  def self.run_command(scene_file, width, height, samples, output, output_format, max_depth, mode, stats, is_bench, bench_runs, bench_warmups, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, strict_scene, manifest, tile_size, tile_x, tile_y, denoise, accumulate, accumulate_strict)
+  def self.run_command(scene_file, width, height, samples, output, output_format, max_depth, mode, stats, is_bench, bench_runs, bench_warmups, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, strict_scene, manifest, tile_size, tile_x, tile_y, denoise, accumulate, accumulate_strict, accel)
     width = 800 if width <= 0
     height = 600 if height <= 0
     samples = 1 if samples <= 0
@@ -111,6 +111,7 @@ class RenderWorkflow
       gamma,
       adaptive_threshold
     )
+    scene.build_acceleration(accel)
 
     if is_bench
       Main.run_bench(

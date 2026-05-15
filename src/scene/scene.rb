@@ -336,8 +336,10 @@ class Scene
     @spheres.length + @planes.length + @triangles.length
   end
 
-  def build_acceleration
+  def build_acceleration(accel = "none")
     @triangle_bvh = TriangleBvh.new
     @sphere_bvh = SphereBvh.new
+    return if accel.to_s != "bvh"
+    @triangle_bvh.build(@triangles)
   end
 end

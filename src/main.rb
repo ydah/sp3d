@@ -91,7 +91,7 @@ class Main
         args.exposure, args.gamma, args.tone_map.to_s, args.seed, args.adaptive_threshold,
         args.progress, args.sampler.to_s, args.diffuse_bounces, args.tile_size, args.jobs,
         args.resume, args.denoise.to_s, args.accumulate.to_s, args.accumulate_strict,
-        args.strict_scene, args.stats, args.manifest.to_s
+        args.strict_scene, args.stats, args.manifest.to_s, args.accel.to_s
       )
     end
 
@@ -104,7 +104,7 @@ class Main
         args.shadow_samples, args.exposure, args.gamma, args.tone_map.to_s, args.seed,
         args.adaptive_threshold, args.progress, args.sampler.to_s, args.diffuse_bounces,
         args.stats, args.denoise.to_s, args.accumulate.to_s, args.accumulate_strict,
-        args.strict_scene, args.resume
+        args.strict_scene, args.resume, args.accel.to_s
       )
     end
 
@@ -116,7 +116,7 @@ class Main
         args.tone_map.to_s, args.seed, args.adaptive_threshold, args.progress, args.sampler.to_s,
         args.diffuse_bounces, args.strict_scene, args.manifest.to_s, args.tile_size,
         args.tile_x, args.tile_y, args.denoise.to_s, args.accumulate.to_s,
-        args.accumulate_strict
+        args.accumulate_strict, args.accel.to_s
       )
     end
 
@@ -249,7 +249,7 @@ class Main
     puts "ray_rate=#{format_float(rays_per_sec)}"
   end
 
-  def self.run_render_tiles(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, jobs, resume, denoise, accumulate, accumulate_strict, strict_scene, stats, manifest)
+  def self.run_render_tiles(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, jobs, resume, denoise, accumulate, accumulate_strict, strict_scene, stats, manifest, accel)
     scene_file = scene_file.to_s
     output = output.to_s
     mode = mode.to_s
@@ -280,6 +280,7 @@ class Main
           puts "skip tile #{x},#{y}"
         else
           tile_scene = SceneParser.new.parse(scene_file, strict_scene)
+          tile_scene.build_acceleration(accel)
           render_prepared_scene_to_file(
             tile_scene, scene_file, tile, width, height, samples, max_depth, mode, output_format,
             shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
@@ -307,7 +308,7 @@ class Main
     tile + ".accum.ppm"
   end
 
-  def self.run_animate(scene_file, frames, output_path, frame_template_path, manifest, camera_path_file, start_frame, end_frame, orbit_radius, start_angle, end_angle, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, stats, denoise, accumulate_path, accumulate_strict, strict_scene, resume)
+  def self.run_animate(scene_file, frames, output_path, frame_template_path, manifest, camera_path_file, start_frame, end_frame, orbit_radius, start_angle, end_angle, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, stats, denoise, accumulate_path, accumulate_strict, strict_scene, resume, accel)
     frames = 1 if frames <= 0
     template = animation_template(output_path.to_s, frame_template_path.to_s)
     camera_path = load_camera_path(camera_path_file.to_s)
@@ -319,6 +320,7 @@ class Main
       if !apply_path_camera(scene, camera_path, i)
         apply_orbit_camera(scene, i, frames, orbit_radius, start_angle, end_angle)
       end
+      scene.build_acceleration(accel)
       output = frame_path(template, i)
       if resume && file_nonempty?(output)
         puts "skip frame #{i}"

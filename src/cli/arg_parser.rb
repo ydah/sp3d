@@ -141,6 +141,12 @@ class ArgParser
         result.diffuse_bounces = parse_int(ARGV[i], "diffuse-bounces")
         arg_error("diffuse-bounces must be >= 0") if result.diffuse_bounces < 0
         arg_error("diffuse-bounces too large") if result.diffuse_bounces > MAX_DIFFUSE_BOUNCES
+      when "--accel"
+        i += 1
+        arg_error("--accel requires value") if i >= ARGV.length
+        accel = ARGV[i]
+        arg_error("unsupported accel: #{accel}") unless accel == "none" || accel == "bvh"
+        result.accel = accel
       when "--progress"
         result.progress = true
       when "--strict-scene"
@@ -278,6 +284,7 @@ class ArgParser
       sp3d render SCENE_FILE [options]
         -o, --output PATH    output ppm file (default: out.ppm)
         --format FORMAT      p3 or p6 (default: p3)
+        --accel MODE         none or bvh (default: none; bvh is CRuby-oriented)
         -w, --width N        image width (default: 800)
         -h, --height N       image height (default: 600)
         --samples N          samples per pixel (default: 1)
