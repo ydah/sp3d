@@ -5,8 +5,8 @@ class SceneFileError < StandardError
 end
 
 class SceneParser
-  OBJ_REF_STRIDE = 1_000_000
-  OBJ_REF_STRIDE2 = 1_000_000_000_000
+  OBJ_REF_STRIDE = 10_000
+  OBJ_REF_STRIDE2 = 100_000_000
 
   def parse(path, strict_scene = false)
     path = path.to_s
