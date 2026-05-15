@@ -176,7 +176,7 @@ class RenderWorkflow
       gamma,
       adaptive_threshold
     )
-    scene.build_acceleration(accel)
+    scene.build_acceleration(Main.effective_accel(accel))
 
     if is_bench
       Main.run_bench(

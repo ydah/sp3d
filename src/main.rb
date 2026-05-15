@@ -265,6 +265,7 @@ class Main
     sampler = sampler.to_s
     denoise = denoise.to_s
     accumulate = accumulate.to_s
+    effective = effective_accel(accel)
     manifest = manifest.to_s
     output = "out.ppm" if output.empty?
     tile_size = 256 if tile_size <= 0
@@ -287,9 +288,9 @@ class Main
           puts "skip tile #{x},#{y}"
         else
           tile_scene = SceneParser.new.parse(scene_file, strict_scene)
-          tile_scene.build_acceleration(accel)
+          tile_scene.build_acceleration(effective)
           render_prepared_scene_to_file(
-          tile_scene, scene_file, tile, width, height, samples, max_depth, mode, output_format,
+            tile_scene, scene_file, tile, width, height, samples, max_depth, mode, output_format,
             shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
             adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, x, y,
             stats, tile_manifest, denoise.to_s,
@@ -306,7 +307,7 @@ class Main
     status = run_stitch(pattern, output, tiles_x, tiles_y, output_format)
     return status if status != EXIT_SUCCESS
     manifest = output + ".manifest.txt" if manifest.empty?
-    write_tile_aggregate_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs, accel, denoise, accumulate, accumulate_strict)
+    write_tile_aggregate_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs, accel, denoise, accumulate, accumulate_strict, strict_scene)
     EXIT_SUCCESS
   end
 
@@ -319,6 +320,7 @@ class Main
     frames = 1 if frames <= 0
     template = animation_template(output_path.to_s, frame_template_path.to_s)
     camera_path = load_camera_path(camera_path_file.to_s)
+    effective = effective_accel(accel)
     end_frame = frames - 1 if end_frame < 0 || end_frame >= frames
     frame_paths = []
     i = start_frame
@@ -327,7 +329,7 @@ class Main
       if !apply_path_camera(scene, camera_path, i)
         apply_orbit_camera(scene, i, frames, orbit_radius, start_angle, end_angle)
       end
-      scene.build_acceleration(accel)
+      scene.build_acceleration(effective)
       output = frame_path(template, i)
       if resume && file_nonempty?(output)
         puts "skip frame #{i}"
@@ -361,6 +363,7 @@ class Main
       lines << "samples=#{samples}"
       lines << "format=#{output_format}"
       lines << "accel=#{accel}"
+      lines << "effective_accel=#{effective_accel(accel)}"
       lines << "denoise=#{denoise}"
       lines << "accumulate=#{accumulate_path}"
       lines << "accumulate_strict=#{accumulate_strict ? "true" : "false"}"
@@ -374,6 +377,7 @@ class Main
         lines << "frame_#{j}_checksum=#{file_checksum(frame)}"
         j += 1
       end
+      append_dependency_manifest_lines(lines, SceneParser.new.parse(scene_file, strict_scene))
       File.write(manifest, lines.join("\n") + "\n")
     end
     EXIT_SUCCESS
@@ -414,7 +418,7 @@ class Main
     end
     if !manifest.empty?
       ensure_parent_dir(manifest)
-      write_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, renderer, accel, denoise, accumulate, accumulate_strict)
+      write_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, renderer, accel, denoise, accumulate, accumulate_strict, scene)
     end
     renderer
   end
@@ -1028,6 +1032,7 @@ class Main
     parts << "sampler=#{sampler}"
     parts << "diffuse_bounces=#{diffuse_bounces}"
     parts << "accel=#{accel}"
+    parts << "effective_accel=#{effective_accel(accel)}"
     parts << "denoise=#{denoise}"
     parts << "tile_size=#{tile_size}"
     parts << "tile_x=#{tile_x}"
@@ -1061,6 +1066,19 @@ class Main
     lines << "render_signature=#{signature}" if !signature.empty?
     File.write(path, lines.join("\n") + "\n")
     true
+  end
+
+  def self.append_dependency_manifest_lines(lines, scene)
+    return if scene.nil?
+    lines << "dependencies=#{scene.dependency_count}"
+    i = 0
+    while i < scene.dependency_count
+      path = scene.dependency_path(i).to_s
+      lines << "dependency_#{i}_kind=#{scene.dependency_kind(i)}"
+      lines << "dependency_#{i}_path=#{path}"
+      lines << "dependency_#{i}_checksum=#{file_checksum(path)}"
+      i += 1
+    end
   end
 
   def self.run_explain_scene(path, strict_scene)
@@ -1277,6 +1295,13 @@ class Main
     raise "ARG: --accel bvh is disabled in Spinel-built binaries because the current Spinel runtime can crash while traversing BVH nodes. Omit --accel or run the Ruby bundle for BVH experiments."
   end
 
+  def self.effective_accel(accel)
+    value = accel.to_s
+    return "none" if value == "none"
+    return "bvh" if value == "bvh"
+    spinel_runtime? ? "none" : "bvh"
+  end
+
   def self.spinel_runtime?
     Sp3d::BUILD_INFO.to_s.include?("runtime=spinel") && !$0.to_s.end_with?(".rb")
   end
@@ -1340,7 +1365,7 @@ class Main
     path[0, idx]
   end
 
-  def self.write_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, renderer, accel = "auto", denoise = "none", accumulate = "", accumulate_strict = false)
+  def self.write_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, renderer, accel = "auto", denoise = "none", accumulate = "", accumulate_strict = false, scene = nil)
     stats = renderer.stats
     lines = []
     lines << "sp3d_version=#{Sp3d::VERSION}"
@@ -1364,6 +1389,7 @@ class Main
     lines << "sampler=#{sampler}"
     lines << "diffuse_bounces=#{diffuse_bounces}"
     lines << "accel=#{accel}"
+    lines << "effective_accel=#{effective_accel(accel)}"
     lines << "denoise=#{denoise}"
     lines << "accumulate=#{accumulate}"
     lines << "accumulate_strict=#{accumulate_strict ? "true" : "false"}"
@@ -1376,11 +1402,12 @@ class Main
     lines << "intersections=#{stats.intersections}"
     lines << "hits=#{stats.hit_count}"
     lines << "pixels=#{stats.pixels}"
+    append_dependency_manifest_lines(lines, scene)
     File.write(path, lines.join("\n") + "\n")
     true
   end
 
-  def self.write_tile_aggregate_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs, accel = "auto", denoise = "none", accumulate = "", accumulate_strict = false)
+  def self.write_tile_aggregate_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs, accel = "auto", denoise = "none", accumulate = "", accumulate_strict = false, strict_scene = false)
     path = path.to_s
     scene_file = scene_file.to_s
     output = output.to_s
@@ -1412,6 +1439,7 @@ class Main
     lines << "sampler=#{sampler}"
     lines << "diffuse_bounces=#{diffuse_bounces}"
     lines << "accel=#{accel}"
+    lines << "effective_accel=#{effective_accel(accel)}"
     lines << "denoise=#{denoise}"
     lines << "accumulate=#{accumulate}"
     lines << "accumulate_strict=#{accumulate_strict ? "true" : "false"}"
@@ -1433,6 +1461,7 @@ class Main
       end
       y += 1
     end
+    append_dependency_manifest_lines(lines, SceneParser.new.parse(scene_file, strict_scene))
     File.write(path, lines.join("\n") + "\n")
     true
   end

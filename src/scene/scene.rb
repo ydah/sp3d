@@ -340,11 +340,10 @@ class Scene
     @triangle_bvh = TriangleBvh.new
     @sphere_bvh = SphereBvh.new
     accel_value = accel.to_s
-    if accel_value == "auto"
-      accel_value = "bvh"
-      if defined?(Sp3d) && Sp3d::BUILD_INFO.to_s.include?("runtime=spinel")
-        accel_value = "none"
-      end
+    if accel_value == "auto" && defined?(Main)
+      accel_value = Main.effective_accel(accel_value)
+    elsif accel_value == "auto"
+      accel_value = defined?(Sp3d) && Sp3d::BUILD_INFO.to_s.include?("runtime=spinel") ? "none" : "bvh"
     end
     return if accel_value != "bvh"
     @triangle_bvh.build(@triangles)
