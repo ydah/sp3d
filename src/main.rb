@@ -81,6 +81,7 @@ class Main
     end
 
     if args.is_render || args.is_bench
+      return RenderWorkflow.run(args)
       scene_file = args.scene_file
       width = args.width
       width = 800 if width <= 0
