@@ -30,11 +30,11 @@ class Main
     end
 
     if args.command == "schema"
-      return ManifestWorkflow.run(args)
+      return run_schema
     end
 
     if args.command == "examples"
-      return ManifestWorkflow.run(args)
+      return run_examples
     end
 
     if args.command == "validate" || args.command == "lint" || args.command == "inspect"
@@ -53,35 +53,59 @@ class Main
     end
 
     if args.command == "manifest"
-      return ManifestWorkflow.run(args)
+      return ManifestWorkflow.run_manifest_inspect(args.scene_file.to_s)
     end
 
     if args.command == "explain-scene"
-      return ManifestWorkflow.run(args)
+      return ManifestWorkflow.run_explain_scene(args.scene_file.to_s, args.strict_scene)
     end
 
     if args.command == "package"
-      return PackageWorkflow.run(args)
+      return PackageWorkflow.run_package(args.scene_file.to_s, args.output.to_s, args.strict_scene, args.verify_package, args.lockfile.to_s)
     end
 
     if args.command == "verify-package"
-      return PackageWorkflow.run(args)
+      return PackageWorkflow.run_verify_package(args.scene_file.to_s, args.strict_scene)
     end
 
     if args.command == "stitch"
-      return TileWorkflow.run(args)
+      return run_stitch(args.scene_file.to_s, args.output.to_s, args.tiles_x, args.tiles_y, args.output_format.to_s)
     end
 
     if args.command == "render-tiles"
-      return TileWorkflow.run(args)
+      return run_render_tiles(
+        args.scene_file.to_s, args.output.to_s, args.width, args.height, args.samples,
+        args.max_depth, args.mode.to_s, args.output_format.to_s, args.shadow_samples,
+        args.exposure, args.gamma, args.tone_map.to_s, args.seed, args.adaptive_threshold,
+        args.progress, args.sampler.to_s, args.diffuse_bounces, args.tile_size, args.jobs,
+        args.resume, args.denoise.to_s, args.accumulate.to_s, args.accumulate_strict,
+        args.strict_scene, args.stats, args.manifest.to_s
+      )
     end
 
     if args.command == "animate"
-      return AnimationWorkflow.run(args)
+      return run_animate(
+        args.scene_file.to_s, args.frames, args.output.to_s, args.frame_template.to_s,
+        args.manifest.to_s, args.camera_path.to_s, args.start_frame, args.end_frame,
+        args.orbit_radius, args.start_angle, args.end_angle, args.width, args.height,
+        args.samples, args.max_depth, args.mode.to_s, args.output_format.to_s,
+        args.shadow_samples, args.exposure, args.gamma, args.tone_map.to_s, args.seed,
+        args.adaptive_threshold, args.progress, args.sampler.to_s, args.diffuse_bounces,
+        args.stats, args.denoise.to_s, args.accumulate.to_s, args.accumulate_strict,
+        args.strict_scene, args.resume
+      )
     end
 
     if args.is_render || args.is_bench
-      return RenderWorkflow.run(args)
+      return RenderWorkflow.run_command(
+        args.scene_file.to_s, args.width, args.height, args.samples, args.output.to_s,
+        args.output_format.to_s, args.max_depth, args.mode.to_s, args.stats, args.is_bench,
+        args.bench_runs, args.bench_warmups, args.shadow_samples, args.exposure, args.gamma,
+        args.tone_map.to_s, args.seed, args.adaptive_threshold, args.progress, args.sampler.to_s,
+        args.diffuse_bounces, args.strict_scene, args.manifest.to_s, args.tile_size,
+        args.tile_x, args.tile_y, args.denoise.to_s, args.accumulate.to_s,
+        args.accumulate_strict
+      )
     end
 
     puts parser.print_usage
@@ -213,28 +237,9 @@ class Main
     puts "ray_rate=#{format_float(rays_per_sec)}"
   end
 
-  def self.run_render_tiles(args)
-    scene_file = args.scene_file.to_s
-    output = args.output.to_s
+  def self.run_render_tiles(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, jobs, resume, denoise, accumulate, accumulate_strict, strict_scene, stats, manifest)
     output = "out.ppm" if output.empty?
-    width = args.width
-    height = args.height
-    samples = args.samples
-    max_depth = args.max_depth
-    mode = args.mode.to_s
-    output_format = args.output_format.to_s
-    shadow_samples = args.shadow_samples
-    exposure = args.exposure
-    gamma = args.gamma
-    tone_map = args.tone_map.to_s
-    seed = args.seed
-    adaptive_threshold = args.adaptive_threshold
-    progress = args.progress
-    sampler = args.sampler.to_s
-    diffuse_bounces = args.diffuse_bounces
-    tile_size = args.tile_size
     tile_size = 256 if tile_size <= 0
-    jobs = args.jobs
     jobs = 1 if jobs <= 0
     tiles_x = (width + tile_size - 1) / tile_size
     tiles_y = (height + tile_size - 1) / tile_size
@@ -249,7 +254,7 @@ class Main
       while x < tiles_x
         tile = tile_pattern_path(pattern, x, y)
         tile_manifest = tile + ".manifest.txt"
-        safe_resume = args.resume && args.denoise.to_s == "none" && args.accumulate.to_s.empty?
+        safe_resume = resume && denoise.to_s == "none" && accumulate.to_s.empty?
         if safe_resume && tile_resume_valid?(tile, tile_manifest, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x, adaptive_threshold, sampler, diffuse_bounces, tile_size, x, y)
           puts "skip tile #{x},#{y}"
         else
@@ -259,27 +264,26 @@ class Main
       end
       y += 1
     end
-    render_tile_jobs(pending_tiles, jobs, args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
+    render_tile_jobs(pending_tiles, jobs, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x, strict_scene, stats, denoise.to_s, accumulate.to_s, accumulate_strict)
 
     status = run_stitch(pattern, output, tiles_x, tiles_y, output_format)
     return status if status != EXIT_SUCCESS
-    manifest = args.manifest.to_s
     manifest = output + ".manifest.txt" if manifest.empty?
     write_tile_aggregate_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs)
     EXIT_SUCCESS
   end
 
-  def self.render_tile_jobs(pending_tiles, jobs, args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
+  def self.render_tile_jobs(pending_tiles, jobs, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x, strict_scene, stats, denoise, accumulate, accumulate_strict)
     return if pending_tiles.empty?
     i = 0
     while i < pending_tiles.length
-      render_tile_job(pending_tiles[i], args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
+      render_tile_job(pending_tiles[i], scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x, strict_scene, stats, denoise, accumulate, accumulate_strict)
       i += 1
     end
     puts "jobs_fallback=sequential requested=#{jobs}" if jobs > 1
   end
 
-  def self.render_tile_job(job, args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
+  def self.render_tile_job(job, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x, strict_scene, stats, denoise, accumulate, accumulate_strict)
     x = job[0]
     y = job[1]
     tile = job[2]
@@ -288,8 +292,8 @@ class Main
       scene_file, tile, width, height, samples, max_depth, mode, output_format,
       shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
       adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, x, y,
-      args.strict_scene, args.stats, tile_manifest, args.denoise.to_s,
-      tile_accumulation_path(args.accumulate.to_s, tile), args.accumulate_strict
+      strict_scene, stats, tile_manifest, denoise.to_s,
+      tile_accumulation_path(accumulate.to_s, tile), accumulate_strict
     )
   end
 
@@ -323,42 +327,37 @@ class Main
     true
   end
 
-  def self.run_animate(args)
-    scene_file = args.scene_file.to_s
-    frames = args.frames
+  def self.run_animate(scene_file, frames, output_path, frame_template_path, manifest, camera_path_file, start_frame, end_frame, orbit_radius, start_angle, end_angle, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, stats, denoise, accumulate_path, accumulate_strict, strict_scene, resume)
     frames = 1 if frames <= 0
-    template = animation_template(args.output.to_s, args.frame_template.to_s)
-    manifest = args.manifest.to_s
-    camera_path = load_camera_path(args.camera_path.to_s)
-    start_frame = args.start_frame
-    end_frame = args.end_frame
+    template = animation_template(output_path.to_s, frame_template_path.to_s)
+    camera_path = load_camera_path(camera_path_file.to_s)
     end_frame = frames - 1 if end_frame < 0 || end_frame >= frames
     frame_paths = []
     i = start_frame
     while i <= end_frame
-      scene = SceneParser.new.parse(scene_file, args.strict_scene)
+      scene = SceneParser.new.parse(scene_file, strict_scene)
       if !apply_path_camera(scene, camera_path, i)
-        apply_orbit_camera(scene, i, frames, args.orbit_radius, args.start_angle, args.end_angle)
+        apply_orbit_camera(scene, i, frames, orbit_radius, start_angle, end_angle)
       end
       output = frame_path(template, i)
-      if args.resume && file_nonempty?(output)
+      if resume && file_nonempty?(output)
         puts "skip frame #{i}"
       else
         accumulation = ""
-        accumulation = output + ".accum.ppm" if !args.accumulate.to_s.empty?
+        accumulation = output + ".accum.ppm" if !accumulate_path.to_s.empty?
         renderer = render_prepared_scene_to_file(
-          scene, scene_file, output, args.width, args.height, args.samples, args.max_depth,
-          args.mode.to_s, args.output_format.to_s, args.shadow_samples, args.exposure, args.gamma,
-          args.tone_map.to_s, args.seed + i, args.adaptive_threshold, args.progress, args.sampler.to_s,
-          args.diffuse_bounces, 0, 0, 0, args.stats, "", args.denoise.to_s,
-          accumulation, args.accumulate_strict
+          scene, scene_file, output, width, height, samples, max_depth,
+          mode.to_s, output_format.to_s, shadow_samples, exposure, gamma,
+          tone_map.to_s, seed + i, adaptive_threshold, progress, sampler.to_s,
+          diffuse_bounces, 0, 0, 0, stats, "", denoise.to_s,
+          accumulation, accumulate_strict
         )
-        print_stats(renderer, args.width, args.height, args.samples, args.max_depth, args.mode.to_s, args.shadow_samples, args.exposure, args.gamma, args.tone_map.to_s, args.adaptive_threshold, args.sampler.to_s, args.diffuse_bounces) if args.stats
+        print_stats(renderer, width, height, samples, max_depth, mode.to_s, shadow_samples, exposure, gamma, tone_map.to_s, adaptive_threshold, sampler.to_s, diffuse_bounces) if stats
       end
       frame_paths << output
       i += 1
     end
-    write_animation_manifest(manifest, scene_file, template, frame_paths, args) if !manifest.empty?
+    write_animation_manifest(manifest, scene_file, template, frame_paths, width, height, samples, output_format.to_s, orbit_radius, start_angle, end_angle) if !manifest.empty?
     EXIT_SUCCESS
   end
 
@@ -1288,7 +1287,7 @@ class Main
     File.write(path, lines.join("\n") + "\n")
   end
 
-  def self.write_animation_manifest(path, scene_file, template, frame_paths, args)
+  def self.write_animation_manifest(path, scene_file, template, frame_paths, width, height, samples, output_format, orbit_radius, start_angle, end_angle)
     ensure_parent_dir(path)
     lines = []
     lines << "sp3d_version=#{Sp3d::VERSION}"
@@ -1297,13 +1296,13 @@ class Main
     lines << "scene_checksum=#{file_checksum(scene_file)}"
     lines << "template=#{template}"
     lines << "frames=#{frame_paths.length}"
-    lines << "width=#{args.width}"
-    lines << "height=#{args.height}"
-    lines << "samples=#{args.samples}"
-    lines << "format=#{args.output_format}"
-    lines << "orbit_radius=#{format_float(args.orbit_radius)}"
-    lines << "start_angle=#{format_float(args.start_angle)}"
-    lines << "end_angle=#{format_float(args.end_angle)}"
+    lines << "width=#{width}"
+    lines << "height=#{height}"
+    lines << "samples=#{samples}"
+    lines << "format=#{output_format}"
+    lines << "orbit_radius=#{format_float(orbit_radius)}"
+    lines << "start_angle=#{format_float(start_angle)}"
+    lines << "end_angle=#{format_float(end_angle)}"
     i = 0
     while i < frame_paths.length
       lines << "frame_#{i}=#{frame_paths[i]}"

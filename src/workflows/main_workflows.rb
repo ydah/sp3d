@@ -1,9 +1,4 @@
 class PackageWorkflow
-  def self.run(args)
-    return run_package(args.scene_file.to_s, args.output.to_s, args.strict_scene, args.verify_package, args.lockfile.to_s) if args.command == "package"
-    run_verify_package(args.scene_file.to_s, args.strict_scene)
-  end
-
   def self.run_package(scene_file, output_dir, strict_scene, verify_package, lockfile)
     if output_dir.nil? || output_dir.empty? || output_dir == "out.ppm"
       puts "package requires -o PACKAGE_DIR"
@@ -74,56 +69,37 @@ class PackageWorkflow
 end
 
 class RenderWorkflow
-  def self.run(args)
-    scene_file = args.scene_file
-    width = args.width
+  def self.run_command(scene_file, width, height, samples, output, output_format, max_depth, mode, stats, is_bench, bench_runs, bench_warmups, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, strict_scene, manifest, tile_size, tile_x, tile_y, denoise, accumulate, accumulate_strict)
     width = 800 if width <= 0
-    height = args.height
     height = 600 if height <= 0
-    samples = args.samples
     samples = 1 if samples <= 0
-    max_depth = args.max_depth
     max_depth = 1 if max_depth <= 0
-    stats = args.stats
-    output = args.output
     output = "out.ppm" if output.nil? || output.empty?
-    mode = args.mode.to_s
+    mode = mode.to_s
     mode = "ray" if mode.empty?
-    output_format = args.output_format.to_s
+    output_format = output_format.to_s
     output_format = "p3" if output_format.empty?
-    shadow_samples = args.shadow_samples
     shadow_samples = 1 if shadow_samples <= 0
-    exposure = args.exposure
     exposure = 1.0 if exposure < 0.0
-    gamma = args.gamma
     gamma = 2.2 if gamma <= 0.0
-    tone_map = args.tone_map.to_s
+    tone_map = tone_map.to_s
     tone_map = "linear" if tone_map.empty?
-    seed = args.seed
     seed = 1_234_567_890 if seed == 0
-    adaptive_threshold = args.adaptive_threshold
     adaptive_threshold = 0.0 if adaptive_threshold < 0.0
-    progress = args.progress
-    sampler = args.sampler.to_s
+    sampler = sampler.to_s
     sampler = "random" if sampler.empty?
-    diffuse_bounces = args.diffuse_bounces
     diffuse_bounces = 0 if diffuse_bounces < 0
-    manifest = args.manifest.to_s
-    tile_size = args.tile_size
-    tile_x = args.tile_x
-    tile_y = args.tile_y
+    manifest = manifest.to_s
     if tile_size > 0
       if tile_x * tile_size >= width || tile_y * tile_size >= height
         puts "tile is outside image"
         return Main::EXIT_ARGUMENT_ERROR
       end
     end
-    bench_runs = args.bench_runs
     bench_runs = 5 if bench_runs <= 0
-    bench_warmups = args.bench_warmups
     bench_warmups = 1 if bench_warmups < 0
 
-    scene = SceneParser.new.parse(scene_file.to_s, args.strict_scene)
+    scene = SceneParser.new.parse(scene_file.to_s, strict_scene)
     SceneValidator.new.validate_for_render(
       scene,
       width,
@@ -136,7 +112,7 @@ class RenderWorkflow
       adaptive_threshold
     )
 
-    if args.is_bench
+    if is_bench
       Main.run_bench(
         scene, width, height, samples, max_depth, mode, shadow_samples,
         bench_runs, bench_warmups, exposure, gamma,
@@ -170,9 +146,9 @@ class RenderWorkflow
     image = renderer.render
     image = Main.post_process_image(
       image,
-      args.accumulate.to_s,
-      args.denoise.to_s,
-      args.accumulate_strict,
+      accumulate.to_s,
+      denoise.to_s,
+      accumulate_strict,
       Main.render_signature(
         scene_file.to_s, width, height, samples, max_depth, mode, output_format,
         shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold,
@@ -218,26 +194,12 @@ class RenderWorkflow
 end
 
 class TileWorkflow
-  def self.run(args)
-    return Main.run_stitch(args.scene_file.to_s, args.output.to_s, args.tiles_x, args.tiles_y, args.output_format.to_s) if args.command == "stitch"
-    Main.run_render_tiles(args)
-  end
 end
 
 class AnimationWorkflow
-  def self.run(args)
-    Main.run_animate(args)
-  end
 end
 
 class ManifestWorkflow
-  def self.run(args)
-    return run_manifest_inspect(args.scene_file.to_s) if args.command == "manifest"
-    return run_explain_scene(args.scene_file.to_s, args.strict_scene) if args.command == "explain-scene"
-    return Main.run_schema if args.command == "schema"
-    Main.run_examples
-  end
-
   def self.run_manifest_inspect(path)
     Main.run_manifest_inspect(path)
   end

@@ -47,18 +47,30 @@ class PPMReader
   end
 
   def self.read_p6(text, path)
-    @header_index = 0
-    magic = next_header_token(text)
-    width_text = next_header_token(text)
-    height_text = next_header_token(text)
-    max_text = next_header_token(text)
+    index = 0
+    start = next_header_start(text, index)
+    finish = next_header_end(text, start)
+    magic = text[start, finish - start]
+    index = finish
+    start = next_header_start(text, index)
+    finish = next_header_end(text, start)
+    width_text = text[start, finish - start]
+    index = finish
+    start = next_header_start(text, index)
+    finish = next_header_end(text, start)
+    height_text = text[start, finish - start]
+    index = finish
+    start = next_header_start(text, index)
+    finish = next_header_end(text, start)
+    max_text = text[start, finish - start]
+    index = finish
     raise "SCENE: unsupported ppm format: #{path}" if magic != "P6"
     width = width_text.to_i
     height = height_text.to_i
     max_value = max_text.to_f
     raise "SCENE: invalid ppm header: #{path}" if width <= 0 || height <= 0 || max_value <= 0.0
     raise "SCENE: unsupported ppm max value: #{path}" if max_value > 255.0
-    pixel_start = p6_pixel_start(text, @header_index)
+    pixel_start = p6_pixel_start(text, index)
     expected = width * height * 3
     raise "SCENE: missing ppm pixel data: #{path}" if text.length - pixel_start < expected
 
@@ -81,8 +93,7 @@ class PPMReader
     image
   end
 
-  def self.next_header_token(text)
-    index = @header_index
+  def self.next_header_start(text, index)
     length = text.length
     while index < length
       char = text[index, 1]
@@ -95,12 +106,15 @@ class PPMReader
         break
       end
     end
-    start = index
+    index
+  end
+
+  def self.next_header_end(text, index)
+    length = text.length
     while index < length && !whitespace?(text[index, 1])
       index += 1
     end
-    @header_index = index
-    text[start, index - start]
+    index
   end
 
   def self.p6_pixel_start(text, index)
