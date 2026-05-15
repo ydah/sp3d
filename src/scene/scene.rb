@@ -338,7 +338,6 @@ class Scene
 
   def build_acceleration
     @triangle_bvh = TriangleBvh.new
-    @triangle_bvh.build(@triangles)
     @sphere_bvh = SphereBvh.new
   end
 end

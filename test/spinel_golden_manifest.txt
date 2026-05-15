@@ -1,0 +1,4 @@
+# command scene golden width height render-args
+render scenes/spheres.sp3d test/fixtures/spheres_16x16.ppm 16 16 --samples 1
+render scenes/spheres.sp3d test/fixtures/spheres_16x16_p6.ppm 16 16 --samples 1 --format p6
+render-tiles scenes/spheres.sp3d test/fixtures/spheres_tiles_18x10.ppm 18 10 --samples 1 --tile-size 8

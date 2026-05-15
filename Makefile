@@ -102,7 +102,7 @@ golden-update: bundle
 	script/golden update
 
 spinel-golden: native
-	SP3D_BIN=./sp3d script/golden check
+	SP3D_BIN=./sp3d script/golden check test/spinel_golden_manifest.txt
 
 ci: bundle
 	$(MAKE) test-suite
