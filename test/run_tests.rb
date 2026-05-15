@@ -86,11 +86,14 @@ end
 def package_smoke
   package_dir = "#{OUT}/package"
   ensure_dir(package_dir)
-  run("#{BIN} package scenes/advanced.sp3d -o #{package_dir}")
+  run("#{BIN} package scenes/advanced.sp3d -o #{package_dir} --verify")
   manifest = "#{package_dir}/PACKAGE.txt"
+  lockfile = "#{package_dir}/sp3d.lock"
   raise "missing package manifest" unless File.exist?(manifest)
+  raise "missing package lockfile" unless File.exist?(lockfile)
   manifest_data = File.read(manifest)
   raise "package manifest missing entry scene" unless manifest_data.include?("scene=scenes/advanced.sp3d")
+  raise "package manifest missing checksum" unless manifest_data.include?("checksum=")
   raise "packaged scene did not preserve structure" unless File.exist?("#{package_dir}/scenes/advanced.sp3d")
 end
 
@@ -112,7 +115,7 @@ end
 def parser_warning_smoke
   obj = "#{OUT}/warning.obj"
   scene = "#{OUT}/warning.sp3d"
-  File.write(obj, "g ignored_by_parser\n")
+  File.write(obj, "curv ignored_by_parser\n")
   File.write(scene, [
     "format_version 1",
     "camera 0 0 3 0 0 0 45",
@@ -125,6 +128,22 @@ def parser_warning_smoke
   raise "parser warning missing from lint" unless lint.include?("warning=unknown_obj_command")
   strict_ok = system("#{BIN} validate #{scene} --strict-scene > #{OUT}/warning_strict.out 2>&1")
   raise "strict scene should reject parser warnings" if strict_ok
+end
+
+def render_tiles_smoke
+  output = "#{OUT}/render_tiles.ppm"
+  manifest = "#{OUT}/render_tiles.manifest.txt"
+  run("#{BIN} render-tiles scenes/spheres.sp3d -o #{output} -w 18 -h 10 --samples 1 --tile-size 8 --resume --manifest #{manifest}")
+  raise "empty render-tiles output" if File.read(output).empty?
+  data = File.read(manifest)
+  raise "render-tiles manifest missing checksum" unless data.include?("output_checksum=")
+end
+
+def animate_smoke
+  manifest = "#{OUT}/anim.manifest.txt"
+  run("#{BIN} animate scenes/spheres.sp3d --frames 2 --frame-template #{OUT}/anim_%f.ppm -w 8 -h 8 --samples 1 --manifest #{manifest}")
+  raise "missing animation frame" unless File.exist?("#{OUT}/anim_0000.ppm")
+  raise "missing animation manifest" unless File.exist?(manifest)
 end
 
 def ensure_dir(path)
@@ -145,6 +164,8 @@ def main
   package_smoke
   stitch_smoke
   parser_warning_smoke
+  render_tiles_smoke
+  animate_smoke
   puts "all tests passed"
 end
 

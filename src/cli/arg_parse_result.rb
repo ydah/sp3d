@@ -1,5 +1,5 @@
 class ArgParseResult
-  attr_accessor :command, :help, :scene_file, :width, :height, :samples, :output, :output_format, :max_depth, :mode, :stats, :is_render, :is_bench, :is_lint, :is_inspect, :is_doctor, :is_stitch, :is_package, :bench_runs, :bench_warmups, :shadow_samples, :exposure, :gamma, :tone_map, :seed, :adaptive_threshold, :progress, :sampler, :diffuse_bounces, :strict_scene, :manifest, :tile_size, :tile_x, :tile_y, :tiles_x, :tiles_y, :jobs, :resume
+  attr_accessor :command, :help, :scene_file, :width, :height, :samples, :output, :output_format, :max_depth, :mode, :stats, :is_render, :is_bench, :is_lint, :is_inspect, :is_doctor, :is_stitch, :is_package, :is_render_tiles, :is_animate, :bench_runs, :bench_warmups, :shadow_samples, :exposure, :gamma, :tone_map, :seed, :adaptive_threshold, :progress, :sampler, :diffuse_bounces, :strict_scene, :manifest, :tile_size, :tile_x, :tile_y, :tiles_x, :tiles_y, :jobs, :resume, :verify_package, :lockfile, :max_regression, :frames, :orbit_radius, :start_angle, :end_angle, :frame_template
 
   def initialize
     @help = false
@@ -18,6 +18,8 @@ class ArgParseResult
     @is_doctor = false
     @is_stitch = false
     @is_package = false
+    @is_render_tiles = false
+    @is_animate = false
     @bench_runs = 5
     @bench_warmups = 1
     @shadow_samples = 1
@@ -38,5 +40,13 @@ class ArgParseResult
     @tiles_y = 0
     @jobs = 1
     @resume = false
+    @verify_package = false
+    @lockfile = ""
+    @max_regression = -1.0
+    @frames = 1
+    @orbit_radius = 0.0
+    @start_angle = 0.0
+    @end_angle = 360.0
+    @frame_template = ""
   end
 end

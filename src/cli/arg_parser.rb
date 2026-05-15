@@ -31,14 +31,16 @@ class ArgParser
     end
 
     i = 1
-    if command == "render" || command == "bench"
+    if command == "render" || command == "bench" || command == "render-tiles" || command == "animate"
       arg_error("scene file is required for #{command}") if i >= ARGV.length
       scene_file = ARGV[i]
       arg_error("scene file is empty") if scene_file.start_with?("-")
       result.scene_file = scene_file
       is_render = command == "render"
       result.is_render = is_render
-      result.is_bench = !is_render
+      result.is_bench = command == "bench"
+      result.is_render_tiles = command == "render-tiles"
+      result.is_animate = command == "animate"
       i += 1
       result.stats = true if result.is_bench
     elsif command == "validate" || command == "lint" || command == "inspect" || command == "package" || command == "stitch"
@@ -175,6 +177,39 @@ class ArgParser
         arg_error("jobs must be positive") if result.jobs <= 0
       when "--resume"
         result.resume = true
+      when "--verify"
+        result.verify_package = true
+      when "--lockfile"
+        i += 1
+        arg_error("--lockfile requires value") if i >= ARGV.length
+        result.lockfile = ARGV[i]
+      when "--max-regression"
+        i += 1
+        arg_error("--max-regression requires value") if i >= ARGV.length
+        result.max_regression = parse_float(ARGV[i], "max-regression")
+        arg_error("max-regression must be >= 0") if result.max_regression < 0.0
+      when "--frames"
+        i += 1
+        arg_error("--frames requires value") if i >= ARGV.length
+        result.frames = parse_int(ARGV[i], "frames")
+        arg_error("frames must be positive") if result.frames <= 0
+      when "--orbit-radius"
+        i += 1
+        arg_error("--orbit-radius requires value") if i >= ARGV.length
+        result.orbit_radius = parse_float(ARGV[i], "orbit-radius")
+        arg_error("orbit-radius must be >= 0") if result.orbit_radius < 0.0
+      when "--start-angle"
+        i += 1
+        arg_error("--start-angle requires value") if i >= ARGV.length
+        result.start_angle = parse_float(ARGV[i], "start-angle")
+      when "--end-angle"
+        i += 1
+        arg_error("--end-angle requires value") if i >= ARGV.length
+        result.end_angle = parse_float(ARGV[i], "end-angle")
+      when "--frame-template"
+        i += 1
+        arg_error("--frame-template requires value") if i >= ARGV.length
+        result.frame_template = ARGV[i]
       when "--runs"
         i += 1
         arg_error("--runs requires value") if i >= ARGV.length
@@ -231,14 +266,29 @@ class ArgParser
         --mode MODE          ray (default: ray)
         --stats              print rendering statistics
 
+      sp3d render-tiles SCENE_FILE [options]
+        -o, --output PATH    stitched ppm file (default: out.ppm)
+        --tile-size N        tile size (default: 256 when omitted)
+        --jobs N             tile worker count hint (default: 1)
+        --resume             skip existing non-empty tile outputs
+        --manifest PATH      write aggregate tile manifest
+
+      sp3d animate SCENE_FILE [options]
+        --frames N           frame count
+        --frame-template P   output template using %f for zero-padded frame number
+        --orbit-radius N     override camera orbit radius
+        --start-angle N      orbit start angle in degrees
+        --end-angle N        orbit end angle in degrees
+
       sp3d validate SCENE_FILE
       sp3d lint SCENE_FILE
       sp3d inspect SCENE_FILE
-      sp3d package SCENE_FILE -o PACKAGE_DIR [--strict-scene]
+      sp3d package SCENE_FILE -o PACKAGE_DIR [--strict-scene] [--verify] [--lockfile PATH]
       sp3d stitch TILE_PATTERN -o OUTPUT --tiles-x N --tiles-y N [--format p3|p6]
       sp3d bench SCENE_FILE [options]
         --runs N             measured runs (default: 5)
         --warmup N           warmup runs (default: 1)
+        --max-regression N   accepted regression percentage for suite tooling
       sp3d doctor
       sp3d version
     USAGE
@@ -282,6 +332,8 @@ class ArgParser
     result.is_doctor = false
     result.is_stitch = false
     result.is_package = false
+    result.is_render_tiles = false
+    result.is_animate = false
     result.bench_runs = 5
     result.bench_warmups = 1
     result.shadow_samples = 1
@@ -302,5 +354,13 @@ class ArgParser
     result.tiles_y = 0
     result.jobs = 1
     result.resume = false
+    result.verify_package = false
+    result.lockfile = ""
+    result.max_regression = -1.0
+    result.frames = 1
+    result.orbit_radius = 0.0
+    result.start_angle = 0.0
+    result.end_angle = 360.0
+    result.frame_template = ""
   end
 end

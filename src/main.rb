@@ -44,11 +44,19 @@ class Main
     end
 
     if args.command == "package"
-      return run_package(args.scene_file.to_s, args.output.to_s, args.strict_scene)
+      return run_package(args.scene_file.to_s, args.output.to_s, args.strict_scene, args.verify_package, args.lockfile.to_s)
     end
 
     if args.command == "stitch"
       return run_stitch(args.scene_file.to_s, args.output.to_s, args.tiles_x, args.tiles_y, args.output_format.to_s)
+    end
+
+    if args.command == "render-tiles"
+      return run_render_tiles(args)
+    end
+
+    if args.command == "animate"
+      return run_animate(args)
     end
 
     if args.is_render || args.is_bench
@@ -213,6 +221,9 @@ class Main
     elsif message.start_with?("SCENE: ")
       puts(message[7, message.length - 7])
       return EXIT_SCENE_ERROR
+    elsif message.start_with?("OUTPUT: ")
+      puts(message[8, message.length - 8])
+      return EXIT_OUTPUT_ERROR
     end
     puts(message)
     return EXIT_RENDER_ERROR
@@ -309,6 +320,152 @@ class Main
     puts "pixels=#{total_pixels}"
     puts "intersections_per_ray=#{format_float(intersections_per_ray)}"
     puts "ray_rate=#{format_float(rays_per_sec)}"
+  end
+
+  def self.run_render_tiles(args)
+    scene_file = args.scene_file.to_s
+    output = args.output.to_s
+    output = "out.ppm" if output.empty?
+    width = args.width
+    height = args.height
+    samples = args.samples
+    max_depth = args.max_depth
+    mode = args.mode.to_s
+    output_format = args.output_format.to_s
+    shadow_samples = args.shadow_samples
+    exposure = args.exposure
+    gamma = args.gamma
+    tone_map = args.tone_map.to_s
+    seed = args.seed
+    adaptive_threshold = args.adaptive_threshold
+    progress = args.progress
+    sampler = args.sampler.to_s
+    diffuse_bounces = args.diffuse_bounces
+    tile_size = args.tile_size
+    tile_size = 256 if tile_size <= 0
+    jobs = args.jobs
+    jobs = 1 if jobs <= 0
+    tiles_x = (width + tile_size - 1) / tile_size
+    tiles_y = (height + tile_size - 1) / tile_size
+    tile_dir = output + ".tiles"
+    ensure_dir(tile_dir)
+    pattern = tile_dir + "/tile_%x_%y.ppm"
+
+    y = 0
+    while y < tiles_y
+      x = 0
+      while x < tiles_x
+        tile = tile_pattern_path(pattern, x, y)
+        if args.resume && file_nonempty?(tile)
+          puts "skip tile #{x},#{y}"
+        else
+          tile_manifest = tile + ".manifest.txt"
+          render_scene_to_file(
+            scene_file, tile, width, height, samples, max_depth, mode, output_format,
+            shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
+            adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, x, y,
+            args.strict_scene, args.stats, tile_manifest
+          )
+        end
+        x += 1
+      end
+      y += 1
+    end
+
+    status = run_stitch(pattern, output, tiles_x, tiles_y, output_format)
+    return status if status != EXIT_SUCCESS
+    manifest = args.manifest.to_s
+    manifest = output + ".manifest.txt" if manifest.empty?
+    write_tile_aggregate_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs)
+    EXIT_SUCCESS
+  end
+
+  def self.run_animate(args)
+    scene_file = args.scene_file.to_s
+    frames = args.frames
+    frames = 1 if frames <= 0
+    template = animation_template(args.output.to_s, args.frame_template.to_s)
+    manifest = args.manifest.to_s
+    frame_paths = []
+    i = 0
+    while i < frames
+      scene = SceneParser.new.parse(scene_file, args.strict_scene)
+      apply_orbit_camera(scene, i, frames, args.orbit_radius, args.start_angle, args.end_angle)
+      output = frame_path(template, i)
+      renderer = render_prepared_scene_to_file(
+        scene, scene_file, output, args.width, args.height, args.samples, args.max_depth,
+        args.mode.to_s, args.output_format.to_s, args.shadow_samples, args.exposure, args.gamma,
+        args.tone_map.to_s, args.seed + i, args.adaptive_threshold, args.progress, args.sampler.to_s,
+        args.diffuse_bounces, 0, 0, 0, args.stats, ""
+      )
+      frame_paths << output
+      print_stats(renderer, args.width, args.height, args.samples, args.max_depth, args.mode.to_s, args.shadow_samples, args.exposure, args.gamma, args.tone_map.to_s, args.adaptive_threshold, args.sampler.to_s, args.diffuse_bounces) if args.stats
+      i += 1
+    end
+    write_animation_manifest(manifest, scene_file, template, frame_paths, args) if !manifest.empty?
+    EXIT_SUCCESS
+  end
+
+  def self.render_scene_to_file(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, strict_scene, stats, manifest)
+    scene = SceneParser.new.parse(scene_file, strict_scene)
+    render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest)
+  end
+
+  def self.render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest)
+    width = 800 if width <= 0
+    height = 600 if height <= 0
+    samples = 1 if samples <= 0
+    max_depth = 1 if max_depth <= 0
+    mode = "ray" if mode.empty?
+    output_format = "p3" if output_format.empty?
+    shadow_samples = 1 if shadow_samples <= 0
+    exposure = 1.0 if exposure < 0.0
+    gamma = 2.2 if gamma <= 0.0
+    tone_map = "linear" if tone_map.empty?
+    seed = 1_234_567_890 if seed == 0
+    adaptive_threshold = 0.0 if adaptive_threshold < 0.0
+    sampler = "random" if sampler.empty?
+    diffuse_bounces = 0 if diffuse_bounces < 0
+    SceneValidator.new.validate_for_render(scene, width, height, samples, max_depth, shadow_samples, exposure, gamma, adaptive_threshold)
+    renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, stats, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y)
+    image = renderer.render
+    ensure_parent_dir(output)
+    if !PPMWriter.write(image, output, output_format)
+      raise "OUTPUT: failed to write output: #{output}"
+    end
+    if !manifest.empty?
+      ensure_parent_dir(manifest)
+      write_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, renderer)
+    end
+    renderer
+  end
+
+  def self.apply_orbit_camera(scene, frame, frames, radius, start_angle, end_angle)
+    camera = scene.camera
+    return if camera.nil?
+    target = camera.target
+    delta = camera.origin.sub(target)
+    height = delta.y
+    base_radius = Math.sqrt(delta.x * delta.x + delta.z * delta.z)
+    base_radius = delta.length if base_radius <= 0.0
+    base_radius = 1.0 if base_radius <= 0.0
+    radius = base_radius if radius <= 0.0
+    t = 0.0
+    t = frame.to_f / (frames - 1).to_f if frames > 1
+    angle = (start_angle + (end_angle - start_angle) * t) * Math::PI / 180.0
+    origin = Vec3.new(target.x + Math.cos(angle) * radius, target.y + height, target.z + Math.sin(angle) * radius)
+    scene.camera = Camera.new(origin, target, camera.fov_deg, camera.aperture, camera.focus_distance)
+  end
+
+  def self.animation_template(output, explicit_template)
+    return explicit_template if !explicit_template.empty?
+    return output if output.include?("%f")
+    return "out/frame_%f.ppm" if output.empty? || output == "out.ppm"
+    output + "_%f.ppm"
+  end
+
+  def self.frame_path(template, index)
+    template.split("%f").join(sprintf("%04d", index))
   end
 
   def self.print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples, exposure, gamma, tone_map, adaptive_threshold, sampler, diffuse_bounces)
@@ -534,7 +691,7 @@ class Main
     pattern.split("%x").join(x.to_s).split("%y").join(y.to_s)
   end
 
-  def self.run_package(scene_file, output_dir, strict_scene)
+  def self.run_package(scene_file, output_dir, strict_scene, verify_package, lockfile)
     if output_dir.nil? || output_dir.empty? || output_dir == "out.ppm"
       puts "package requires -o PACKAGE_DIR"
       return EXIT_ARGUMENT_ERROR
@@ -552,6 +709,11 @@ class Main
       i += 1
     end
     File.write(output_dir + "/PACKAGE.txt", package_manifest(scene, scene_file, entry_scene))
+    lockfile = output_dir + "/sp3d.lock" if lockfile.empty?
+    write_package_lock(lockfile, scene, scene_file, entry_scene, output_dir)
+    if verify_package
+      verify_packaged_scene(package_scene, strict_scene)
+    end
     EXIT_SUCCESS
   end
 
@@ -559,13 +721,43 @@ class Main
     lines = []
     lines << "scene=#{entry_scene}"
     lines << "source_scene=#{scene_file}"
+    lines << "source_scene_checksum=#{file_checksum(scene_file)}"
     lines << "dependencies=#{scene.dependency_count}"
     i = 0
     while i < scene.dependency_count
       lines << "#{scene.dependency_kind(i)}=#{package_relative_path(scene.dependency_path(i))}"
+      lines << "#{scene.dependency_kind(i)}_checksum=#{file_checksum(scene.dependency_path(i))}"
       i += 1
     end
     lines.join("\n") + "\n"
+  end
+
+  def self.write_package_lock(path, scene, scene_file, entry_scene, output_dir)
+    ensure_parent_dir(path)
+    lines = []
+    lines << "sp3d_lock_version=1"
+    lines << "sp3d_version=#{Sp3d::VERSION}"
+    lines << "build_info=#{Sp3d::BUILD_INFO}"
+    lines << "source_scene=#{scene_file}"
+    lines << "entry_scene=#{entry_scene}"
+    lines << "entry_scene_checksum=#{file_checksum(output_dir + "/" + entry_scene)}"
+    lines << "dependencies=#{scene.dependency_count}"
+    i = 0
+    while i < scene.dependency_count
+      packaged = output_dir + "/" + package_relative_path(scene.dependency_path(i))
+      lines << "dependency_#{i}_kind=#{scene.dependency_kind(i)}"
+      lines << "dependency_#{i}_source=#{scene.dependency_path(i)}"
+      lines << "dependency_#{i}_path=#{package_relative_path(scene.dependency_path(i))}"
+      lines << "dependency_#{i}_checksum=#{file_checksum(packaged)}"
+      i += 1
+    end
+    File.write(path, lines.join("\n") + "\n")
+  end
+
+  def self.verify_packaged_scene(package_scene, strict_scene)
+    scene = SceneParser.new.parse(package_scene, strict_scene)
+    SceneValidator.new.validate(scene, strict_scene: strict_scene)
+    true
   end
 
   def self.copy_file(src, dst)
@@ -720,6 +912,27 @@ class Main
     text[text.length - suffix.length, suffix.length] == suffix
   end
 
+  def self.file_nonempty?(path)
+    return false if !File.exist?(path)
+    File.read(path).length > 0
+  end
+
+  def self.file_checksum(path)
+    return "missing" if !File.exist?(path)
+    data = File.read(path)
+    checksum_data(data)
+  end
+
+  def self.checksum_data(data)
+    hash = 2_166_136_261
+    i = 0
+    while i < data.length
+      hash = (hash * 16_777_619 + data.getbyte(i)) % 4_294_967_296
+      i += 1
+    end
+    "#{data.length}:#{hash}"
+  end
+
   def self.run_doctor
     found = false
     puts "sp3d_version=#{Sp3d::VERSION}"
@@ -789,8 +1002,11 @@ class Main
     stats = renderer.stats
     lines = []
     lines << "sp3d_version=#{Sp3d::VERSION}"
+    lines << "build_info=#{Sp3d::BUILD_INFO}"
     lines << "scene=#{scene_file}"
+    lines << "scene_checksum=#{file_checksum(scene_file)}"
     lines << "output=#{output}"
+    lines << "output_checksum=#{file_checksum(output)}"
     lines << "format=#{output_format}"
     lines << "size=#{width}x#{height}"
     lines << "samples=#{samples}"
@@ -813,6 +1029,74 @@ class Main
     lines << "intersections=#{stats.intersections}"
     lines << "hits=#{stats.hit_count}"
     lines << "pixels=#{stats.pixels}"
+    File.write(path, lines.join("\n") + "\n")
+  end
+
+  def self.write_tile_aggregate_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs)
+    ensure_parent_dir(path)
+    lines = []
+    lines << "sp3d_version=#{Sp3d::VERSION}"
+    lines << "build_info=#{Sp3d::BUILD_INFO}"
+    lines << "scene=#{scene_file}"
+    lines << "scene_checksum=#{file_checksum(scene_file)}"
+    lines << "output=#{output}"
+    lines << "output_checksum=#{file_checksum(output)}"
+    lines << "format=#{output_format}"
+    lines << "size=#{width}x#{height}"
+    lines << "samples=#{samples}"
+    lines << "max_depth=#{max_depth}"
+    lines << "mode=#{mode}"
+    lines << "shadow_samples=#{shadow_samples}"
+    lines << "exposure=#{format_float(exposure)}"
+    lines << "gamma=#{format_float(gamma)}"
+    lines << "tone_map=#{tone_map}"
+    lines << "seed=#{seed}"
+    lines << "adaptive_threshold=#{format_float(adaptive_threshold)}"
+    lines << "sampler=#{sampler}"
+    lines << "diffuse_bounces=#{diffuse_bounces}"
+    lines << "tile_size=#{tile_size}"
+    lines << "tiles_x=#{tiles_x}"
+    lines << "tiles_y=#{tiles_y}"
+    lines << "jobs=#{jobs}"
+    lines << "tile_dir=#{tile_dir}"
+    y = 0
+    while y < tiles_y
+      x = 0
+      while x < tiles_x
+        tile = tile_dir + "/tile_" + x.to_s + "_" + y.to_s + ".ppm"
+        lines << "tile_#{x}_#{y}=#{tile}"
+        lines << "tile_#{x}_#{y}_checksum=#{file_checksum(tile)}"
+        manifest = tile + ".manifest.txt"
+        lines << "tile_#{x}_#{y}_manifest=#{manifest}" if File.exist?(manifest)
+        x += 1
+      end
+      y += 1
+    end
+    File.write(path, lines.join("\n") + "\n")
+  end
+
+  def self.write_animation_manifest(path, scene_file, template, frame_paths, args)
+    ensure_parent_dir(path)
+    lines = []
+    lines << "sp3d_version=#{Sp3d::VERSION}"
+    lines << "build_info=#{Sp3d::BUILD_INFO}"
+    lines << "scene=#{scene_file}"
+    lines << "scene_checksum=#{file_checksum(scene_file)}"
+    lines << "template=#{template}"
+    lines << "frames=#{frame_paths.length}"
+    lines << "width=#{args.width}"
+    lines << "height=#{args.height}"
+    lines << "samples=#{args.samples}"
+    lines << "format=#{args.output_format}"
+    lines << "orbit_radius=#{format_float(args.orbit_radius)}"
+    lines << "start_angle=#{format_float(args.start_angle)}"
+    lines << "end_angle=#{format_float(args.end_angle)}"
+    i = 0
+    while i < frame_paths.length
+      lines << "frame_#{i}=#{frame_paths[i]}"
+      lines << "frame_#{i}_checksum=#{file_checksum(frame_paths[i])}"
+      i += 1
+    end
     File.write(path, lines.join("\n") + "\n")
   end
 
