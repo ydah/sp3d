@@ -70,6 +70,17 @@ def unit_smoke
   raise "empty tile output" if tile_data.empty?
   manifest_data = File.read(manifest)
   raise "empty manifest output" if manifest_data.empty?
+  run("#{BIN} manifest #{manifest}")
+
+  filtered = "#{OUT}/filtered.ppm"
+  accumulation = "#{OUT}/accum.ppm"
+  run("#{BIN} render scenes/spheres.sp3d -o #{filtered} -w 16 -h 16 --samples 1 --denoise box --accumulate #{accumulation}")
+  run("#{BIN} render scenes/spheres.sp3d -o #{filtered} -w 16 -h 16 --samples 1 --denoise box --accumulate #{accumulation}")
+  raise "empty filtered output" if File.read(filtered).empty?
+
+  feature = "#{OUT}/feature.ppm"
+  run("#{BIN} render test/fixtures/feature_scene.sp3d -o #{feature} -w 16 -h 16 --samples 1")
+  raise "empty feature output" if File.read(feature).empty?
 end
 
 def bench_smoke
@@ -79,8 +90,10 @@ end
 def inspect_smoke
   run("#{BIN} lint scenes/advanced.sp3d")
   run("#{BIN} inspect scenes/advanced.sp3d")
+  run("#{BIN} explain-scene scenes/advanced.sp3d")
   run("#{BIN} doctor")
   run("#{BIN} schema")
+  run("#{BIN} examples")
   run("#{BIN} validate scenes/spheres.sp3d --strict-scene")
 end
 
