@@ -1,0 +1,42 @@
+#!/bin/sh
+set -eu
+
+OUT_DIR="${OUT_DIR:-out/gallery}"
+WIDTH="${WIDTH:-160}"
+HEIGHT="${HEIGHT:-120}"
+SAMPLES="${SAMPLES:-1}"
+SCENES="${*:-scenes/spheres.sp3d scenes/room.sp3d scenes/triangles.sp3d scenes/reflections.sp3d scenes/mesh.sp3d scenes/advanced.sp3d}"
+
+mkdir -p build "$OUT_DIR"
+ruby build/bundle.rb > build/sp3d_all.rb
+
+HTML="$OUT_DIR/index.html"
+{
+  echo '<!doctype html>'
+  echo '<html><head><meta charset="utf-8"><title>sp3d gallery</title>'
+  echo '<style>body{font-family:sans-serif;margin:2rem;background:#f7f4ec;color:#222}main{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:1rem}.card{background:white;padding:1rem;border:1px solid #ddd}pre{white-space:pre-wrap;font-size:.8rem}</style>'
+  echo '</head><body><h1>sp3d gallery</h1><main>'
+} > "$HTML"
+
+for scene in $SCENES; do
+  name=$(basename "$scene" .sp3d)
+  ppm="$OUT_DIR/$name.ppm"
+  manifest="$OUT_DIR/$name.manifest.txt"
+  ruby build/sp3d_all.rb render "$scene" -o "$ppm" -w "$WIDTH" -h "$HEIGHT" --samples "$SAMPLES" --manifest "$manifest"
+  {
+    echo '<section class="card">'
+    echo "<h2>$name</h2>"
+    echo "<p><code>$scene</code></p>"
+    echo "<p><a href=\"$name.ppm\">PPM</a> <a href=\"$name.manifest.txt\">manifest</a></p>"
+    echo '<pre>'
+    sed -n '1,12p' "$manifest"
+    echo '</pre>'
+    echo '</section>'
+  } >> "$HTML"
+done
+
+{
+  echo '</main></body></html>'
+} >> "$HTML"
+
+echo "gallery=$HTML"

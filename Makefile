@@ -18,7 +18,7 @@ BENCH_MAX_REGRESSION ?= 25
 SPINEL_ADVANCED_TOLERANCE ?= 32
 SPINEL_ADVANCED_BASELINE ?= out/spinel_advanced_baseline.tsv
 
-.PHONY: bundle native spinel-compile-check spinel-compat run self-check test-cruby test-cruby-bvh test-json-cli test-malformed-inputs test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff spinel-advanced-baseline spinel-advanced-check compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci ci-cruby ci-spinel ci-release ci-performance full-check clean check-vendor check release release-signed release-check bench-suite bench-history bench-baseline bench-check
+.PHONY: bundle native spinel-compile-check spinel-compat spinel-compat-report run self-check gallery test-cruby test-cruby-bvh test-json-cli test-malformed-inputs test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff spinel-advanced-baseline spinel-advanced-check compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci ci-cruby ci-spinel ci-release ci-performance full-check clean check-vendor check release release-signed release-check bench-suite bench-history bench-baseline bench-check
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -45,12 +45,18 @@ spinel-compile-check: check-vendor
 spinel-compat:
 	SPINEL_BIN="$(VENDOR)" script/check_spinel_compat
 
+spinel-compat-report:
+	SPINEL_BIN="$(VENDOR)" script/spinel_compat_report
+
 run:
 	mkdir -p out
 	./sp3d render scenes/spheres.sp3d -o out/spheres.ppm
 
 self-check: bundle
 	ruby $(BUNDLE) self-check
+
+gallery:
+	script/gallery
 
 test-cruby:
 	mkdir -p out
