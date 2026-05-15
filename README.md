@@ -231,6 +231,7 @@ Utility scripts:
 ```bash
 script/render_tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm --tile-size 256 --jobs 4 --resume --manifest out/advanced_tiles.manifest.txt --tone-map reinhard --sampler stratified --seed 42
 script/bench_suite --output out/bench.tsv
+script/bench_suite --update-baseline out/bench_baseline.tsv
 script/bench_suite --baseline out/bench_baseline.tsv --output out/bench_current.tsv --max-regression 10
 script/spinel_advanced_diff
 script/release_check
@@ -249,7 +250,7 @@ Lint rule files support `disable=unused_material`, `disable=unused_texture`, `di
 
 `script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` or run `make spinel-golden` to run the Spinel-safe subset in `test/spinel_golden_manifest.txt` against a Spinel-built binary. `make spinel-advanced-diff` renders `scenes/advanced.sp3d` with CRuby and Spinel and writes the comparison report to `out/spinel_advanced_diff/compare.txt`; tune it with `SPINEL_ADVANCED_TOLERANCE` and `SPINEL_ADVANCED_MAX_MISMATCH`. The GitHub Actions workflow runs CRuby checks on push/PR and exposes a manual Spinel parity job.
 
-`script/bench_suite --output out/bench.tsv` records local benchmark results. Copy or generate a project-specific baseline at `out/bench_baseline.tsv`, or use `BENCH_BASELINE=path/to/baseline.tsv make bench-check`. `bench/baseline.example.tsv` documents the TSV shape; its placeholder values are not intended as a performance gate. Set `BENCH_MAX_REGRESSION` to adjust the allowed percentage regression.
+`script/bench_suite --output out/bench.tsv` records local benchmark results. `script/bench_suite --update-baseline out/bench_baseline.tsv` or `make bench-baseline` updates the local baseline, and `BENCH_BASELINE=path/to/baseline.tsv make bench-check` checks current results against it. `bench/baseline.example.tsv` documents the TSV shape; its placeholder values are not intended as a performance gate. Set `BENCH_MAX_REGRESSION` to adjust the allowed percentage regression.
 
 Animation camera path files use one camera per line:
 

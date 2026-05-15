@@ -138,7 +138,7 @@ bench-suite:
 	script/bench_suite
 
 bench-baseline:
-	script/bench_suite --output $(BENCH_BASELINE)
+	script/bench_suite --update-baseline $(BENCH_BASELINE)
 
 bench-check:
 	@if [ ! -f "$(BENCH_BASELINE)" ]; then \
@@ -146,7 +146,7 @@ bench-check:
 		echo "Create one with: make bench-baseline BENCH_BASELINE=$(BENCH_BASELINE)"; \
 		exit 2; \
 	fi
-	script/bench_suite --baseline $(BENCH_BASELINE) --max-regression $(BENCH_MAX_REGRESSION)
+	script/bench_suite --baseline $(BENCH_BASELINE) --output out/bench_current.tsv --max-regression $(BENCH_MAX_REGRESSION)
 
 clean:
 	rm -f $(BUNDLE) sp3d

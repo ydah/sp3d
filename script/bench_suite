@@ -11,6 +11,7 @@ OUTPUT=""
 BASELINE=""
 MAX_REGRESSION=""
 MIN_RAY_RATE=""
+UPDATE_BASELINE=""
 SCENES=""
 
 while [ "$#" -gt 0 ]; do
@@ -29,6 +30,10 @@ while [ "$#" -gt 0 ]; do
       ;;
     --min-ray-rate)
       MIN_RAY_RATE="$2"
+      shift 2
+      ;;
+    --update-baseline)
+      UPDATE_BASELINE="$2"
       shift 2
       ;;
     *)
@@ -100,4 +105,12 @@ if [ -n "$BASELINE" ]; then
       if (failed) exit 3
     }
   ' "$BASELINE" "$RESULTS"
+fi
+
+if [ -n "$UPDATE_BASELINE" ]; then
+  mkdir -p "$(dirname "$UPDATE_BASELINE")"
+  if [ "$RESULTS" != "$UPDATE_BASELINE" ]; then
+    cp "$RESULTS" "$UPDATE_BASELINE"
+  fi
+  echo "bench_baseline_updated=$UPDATE_BASELINE"
 fi
