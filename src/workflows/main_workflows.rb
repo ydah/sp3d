@@ -200,10 +200,6 @@ class AnimationWorkflow
 end
 
 class ManifestWorkflow
-  def self.run_manifest_inspect(path)
-    Main.run_manifest_inspect(path)
-  end
-
   def self.run_explain_scene(path, strict_scene)
     scene = SceneParser.new.parse(path, strict_scene)
     SceneValidator.new.validate(scene, strict_scene: strict_scene)

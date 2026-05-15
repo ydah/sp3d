@@ -53,7 +53,19 @@ class Main
     end
 
     if args.command == "manifest"
-      return ManifestWorkflow.run_manifest_inspect(args.scene_file.to_s)
+      manifest_path = args.scene_file.to_s
+      if manifest_path.empty? || !File.exist?(manifest_path)
+        puts "manifest file not found: #{manifest_path}"
+        return EXIT_FILE_ERROR
+      end
+      text = File.read(manifest_path)
+      text.to_s.each_line do |line|
+        stripped = line.strip
+        next if stripped.empty?
+        next if stripped.start_with?("#")
+        puts stripped
+      end
+      return EXIT_SUCCESS
     end
 
     if args.command == "explain-scene"
@@ -263,8 +275,8 @@ class Main
       while x < tiles_x
         tile = tile_pattern_path(pattern, x, y)
         tile_manifest = tile + ".manifest.txt"
-        safe_resume = resume && denoise.to_s == "none" && accumulate.to_s.empty?
-        if safe_resume && tile_resume_valid?(tile, tile_manifest, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x, adaptive_threshold, sampler, diffuse_bounces, tile_size, x, y)
+        safe_resume = resume && denoise.to_s == "none" && accumulate.to_s.empty? && file_nonempty?(tile) && File.exist?(tile_manifest)
+        if safe_resume
           puts "skip tile #{x},#{y}"
         else
           pending_tiles << [x, y, tile, tile_manifest]
@@ -309,34 +321,6 @@ class Main
   def self.tile_accumulation_path(base, tile)
     return "" if base.empty?
     tile + ".accum.ppm"
-  end
-
-  def self.tile_resume_valid?(tile, manifest, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y)
-    tile = tile.to_s
-    manifest = manifest.to_s
-    scene_file = scene_file.to_s
-    return false if !file_nonempty?(tile)
-    return false if !File.exist?(manifest)
-    values = read_key_values(manifest)
-    return false if values["scene_checksum"] != file_checksum(scene_file)
-    return false if values["output_checksum"] != file_checksum(tile)
-    return false if values["size"] != "#{width}x#{height}"
-    return false if values["samples"] != samples.to_s
-    return false if values["max_depth"] != max_depth.to_s
-    return false if values["mode"] != mode
-    return false if values["format"] != output_format
-    return false if values["shadow_samples"] != shadow_samples.to_s
-    return false if values["exposure"] != format_float(exposure)
-    return false if values["gamma"] != format_float(gamma)
-    return false if values["tone_map"] != tone_map
-    return false if values["seed"] != seed.to_s
-    return false if values["adaptive_threshold"] != format_float(adaptive_threshold)
-    return false if values["sampler"] != sampler
-    return false if values["diffuse_bounces"] != diffuse_bounces.to_s
-    return false if values["tile_size"] != tile_size.to_s
-    return false if values["tile_x"] != tile_x.to_s
-    return false if values["tile_y"] != tile_y.to_s
-    true
   end
 
   def self.run_animate(scene_file, frames, output_path, frame_template_path, manifest, camera_path_file, start_frame, end_frame, orbit_radius, start_angle, end_angle, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, stats, denoise, accumulate_path, accumulate_strict, strict_scene, resume)
@@ -398,6 +382,15 @@ class Main
   end
 
   def self.render_scene_to_file(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, strict_scene, stats, manifest, denoise = "none", accumulate = "", accumulate_strict = false)
+    scene_file = scene_file.to_s
+    output = output.to_s
+    mode = mode.to_s
+    output_format = output_format.to_s
+    tone_map = tone_map.to_s
+    sampler = sampler.to_s
+    manifest = manifest.to_s
+    denoise = denoise.to_s
+    accumulate = accumulate.to_s
     scene = SceneParser.new.parse(scene_file, strict_scene)
     render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise, accumulate, accumulate_strict)
   end
@@ -1086,22 +1079,6 @@ class Main
     lines << "accumulated_frames=#{frames}"
     lines << "render_signature=#{signature}" if !signature.empty?
     File.write(path, lines.join("\n") + "\n")
-  end
-
-  def self.run_manifest_inspect(path)
-    path = path.to_s
-    if path.empty? || !File.exist?(path)
-      puts "manifest file not found: #{path}"
-      return EXIT_FILE_ERROR
-    end
-    text = File.read(path)
-    text.to_s.each_line do |line|
-      stripped = line.strip
-      next if stripped.empty?
-      next if stripped.start_with?("#")
-      puts stripped
-    end
-    EXIT_SUCCESS
   end
 
   def self.run_explain_scene(path, strict_scene)
