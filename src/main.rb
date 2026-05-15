@@ -307,8 +307,8 @@ class Main
   def self.render_tile_job(job, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x, strict_scene, stats, denoise, accumulate, accumulate_strict)
     x = job[0]
     y = job[1]
-    tile = job[2]
-    tile_manifest = job[3]
+    tile = job[2].to_s
+    tile_manifest = job[3].to_s
     render_scene_to_file(
       scene_file, tile, width, height, samples, max_depth, mode, output_format,
       shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
@@ -614,7 +614,7 @@ class Main
     i = 0
     while i < scene.warning_count
       warning = scene.warning(i)
-      puts "warning=#{warning}" if rules.enabled?(lint_warning_rule(warning))
+      puts "warning=" + warning.to_s if rules.enabled?(lint_warning_rule(warning))
       i += 1
     end
     if scene.point_lights.empty? && scene.directional_lights.empty? && scene.area_lights.empty?
