@@ -47,17 +47,18 @@ class PPMReader
   end
 
   def self.read_p6(text, path)
-    magic, index = next_header_token(text, 0)
-    width_text, index = next_header_token(text, index)
-    height_text, index = next_header_token(text, index)
-    max_text, index = next_header_token(text, index)
+    @header_index = 0
+    magic = next_header_token(text)
+    width_text = next_header_token(text)
+    height_text = next_header_token(text)
+    max_text = next_header_token(text)
     raise "SCENE: unsupported ppm format: #{path}" if magic != "P6"
     width = width_text.to_i
     height = height_text.to_i
     max_value = max_text.to_f
     raise "SCENE: invalid ppm header: #{path}" if width <= 0 || height <= 0 || max_value <= 0.0
     raise "SCENE: unsupported ppm max value: #{path}" if max_value > 255.0
-    pixel_start = p6_pixel_start(text, index)
+    pixel_start = p6_pixel_start(text, @header_index)
     expected = width * height * 3
     raise "SCENE: missing ppm pixel data: #{path}" if text.length - pixel_start < expected
 
@@ -80,7 +81,8 @@ class PPMReader
     image
   end
 
-  def self.next_header_token(text, index)
+  def self.next_header_token(text)
+    index = @header_index
     length = text.length
     while index < length
       char = text[index, 1]
@@ -97,7 +99,8 @@ class PPMReader
     while index < length && !whitespace?(text[index, 1])
       index += 1
     end
-    [text[start, index - start], index]
+    @header_index = index
+    text[start, index - start]
   end
 
   def self.p6_pixel_start(text, index)

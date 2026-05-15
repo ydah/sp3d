@@ -22,9 +22,9 @@ files = [
   "src/scene/scene_parser.rb",
   "src/scene/lint_rule_set.rb",
   "src/scene/scene_validator.rb",
-  "src/workflows/main_workflows.rb",
   "src/cli/arg_parse_result.rb",
   "src/cli/arg_parser.rb",
+  "src/workflows/main_workflows.rb",
   "src/render/ray_renderer.rb",
   "src/main.rb"
 ]
