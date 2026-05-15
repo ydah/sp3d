@@ -238,6 +238,15 @@ class Main
   end
 
   def self.run_render_tiles(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, jobs, resume, denoise, accumulate, accumulate_strict, strict_scene, stats, manifest)
+    scene_file = scene_file.to_s
+    output = output.to_s
+    mode = mode.to_s
+    output_format = output_format.to_s
+    tone_map = tone_map.to_s
+    sampler = sampler.to_s
+    denoise = denoise.to_s
+    accumulate = accumulate.to_s
+    manifest = manifest.to_s
     output = "out.ppm" if output.empty?
     tile_size = 256 if tile_size <= 0
     jobs = 1 if jobs <= 0
@@ -303,6 +312,9 @@ class Main
   end
 
   def self.tile_resume_valid?(tile, manifest, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y)
+    tile = tile.to_s
+    manifest = manifest.to_s
+    scene_file = scene_file.to_s
     return false if !file_nonempty?(tile)
     return false if !File.exist?(manifest)
     values = read_key_values(manifest)
@@ -357,7 +369,31 @@ class Main
       frame_paths << output
       i += 1
     end
-    write_animation_manifest(manifest, scene_file, template, frame_paths, width, height, samples, output_format.to_s, orbit_radius, start_angle, end_angle) if !manifest.empty?
+    if !manifest.empty?
+      ensure_parent_dir(manifest)
+      lines = []
+      lines << "sp3d_version=#{Sp3d::VERSION}"
+      lines << "build_info=#{Sp3d::BUILD_INFO}"
+      lines << "scene=#{scene_file}"
+      lines << "scene_checksum=#{file_checksum(scene_file)}"
+      lines << "template=#{template}"
+      lines << "frames=#{frame_paths.length}"
+      lines << "width=#{width}"
+      lines << "height=#{height}"
+      lines << "samples=#{samples}"
+      lines << "format=#{output_format}"
+      lines << "orbit_radius=#{format_float(orbit_radius)}"
+      lines << "start_angle=#{format_float(start_angle)}"
+      lines << "end_angle=#{format_float(end_angle)}"
+      j = 0
+      while j < frame_paths.length
+        frame = frame_paths[j].to_s
+        lines << "frame_#{j}=#{frame}"
+        lines << "frame_#{j}_checksum=#{file_checksum(frame)}"
+        j += 1
+      end
+      File.write(manifest, lines.join("\n") + "\n")
+    end
     EXIT_SUCCESS
   end
 
@@ -367,6 +403,15 @@ class Main
   end
 
   def self.render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise = "none", accumulate = "", accumulate_strict = false)
+    scene_file = scene_file.to_s
+    output = output.to_s
+    mode = mode.to_s
+    output_format = output_format.to_s
+    tone_map = tone_map.to_s
+    sampler = sampler.to_s
+    manifest = manifest.to_s
+    denoise = denoise.to_s
+    accumulate = accumulate.to_s
     width = 800 if width <= 0
     height = 600 if height <= 0
     samples = 1 if samples <= 0
@@ -566,7 +611,7 @@ class Main
     i = 0
     while i < scene.texture_count
       texture = scene.texture(i)
-      puts "texture_#{i}=#{texture.name},kind=#{texture.kind},size=#{texture.width}x#{texture.height},filter=#{texture.filter},wrap=#{texture.wrap}"
+      puts "texture_" + i.to_s + "=" + texture.name.to_s + ",kind=" + texture.kind.to_s + ",size=" + texture.width.to_s + "x" + texture.height.to_s + ",filter=" + texture.filter.to_s + ",wrap=" + texture.wrap.to_s
       i += 1
     end
     i = 0
@@ -1044,6 +1089,7 @@ class Main
   end
 
   def self.run_manifest_inspect(path)
+    path = path.to_s
     if path.empty? || !File.exist?(path)
       puts "manifest file not found: #{path}"
       return EXIT_FILE_ERROR
@@ -1245,6 +1291,14 @@ class Main
   end
 
   def self.write_tile_aggregate_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs)
+    path = path.to_s
+    scene_file = scene_file.to_s
+    output = output.to_s
+    mode = mode.to_s
+    output_format = output_format.to_s
+    tone_map = tone_map.to_s
+    sampler = sampler.to_s
+    tile_dir = tile_dir.to_s
     ensure_parent_dir(path)
     lines = []
     lines << "sp3d_version=#{Sp3d::VERSION}"
@@ -1283,31 +1337,6 @@ class Main
         x += 1
       end
       y += 1
-    end
-    File.write(path, lines.join("\n") + "\n")
-  end
-
-  def self.write_animation_manifest(path, scene_file, template, frame_paths, width, height, samples, output_format, orbit_radius, start_angle, end_angle)
-    ensure_parent_dir(path)
-    lines = []
-    lines << "sp3d_version=#{Sp3d::VERSION}"
-    lines << "build_info=#{Sp3d::BUILD_INFO}"
-    lines << "scene=#{scene_file}"
-    lines << "scene_checksum=#{file_checksum(scene_file)}"
-    lines << "template=#{template}"
-    lines << "frames=#{frame_paths.length}"
-    lines << "width=#{width}"
-    lines << "height=#{height}"
-    lines << "samples=#{samples}"
-    lines << "format=#{output_format}"
-    lines << "orbit_radius=#{format_float(orbit_radius)}"
-    lines << "start_angle=#{format_float(start_angle)}"
-    lines << "end_angle=#{format_float(end_angle)}"
-    i = 0
-    while i < frame_paths.length
-      lines << "frame_#{i}=#{frame_paths[i]}"
-      lines << "frame_#{i}_checksum=#{file_checksum(frame_paths[i])}"
-      i += 1
     end
     File.write(path, lines.join("\n") + "\n")
   end
