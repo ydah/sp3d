@@ -13,8 +13,10 @@ VENDOR := $(strip $(shell \
 endif
 COMPARE = ruby test/compare_ppm.rb
 CHECK_TOLERANCE = 0
+BENCH_BASELINE ?= out/bench_baseline.tsv
+BENCH_MAX_REGRESSION ?= 25
 
-.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-spinel test-spinel-p6 test-spinel-cli compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci full-check clean check-vendor check release bench-suite
+.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-spinel test-spinel-p6 test-spinel-cli compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci full-check clean check-vendor check release bench-suite bench-baseline bench-check
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -61,8 +63,15 @@ test-spinel-p6: native
 
 test-spinel-cli: native
 	mkdir -p out/spinel_cli
+	./sp3d doctor > out/spinel_cli/doctor.txt
+	./sp3d schema > out/spinel_cli/schema.txt
+	./sp3d examples > out/spinel_cli/examples.txt
+	./sp3d validate scenes/spheres.sp3d --strict-scene
+	./sp3d inspect scenes/advanced.sp3d > out/spinel_cli/inspect.txt
+	./sp3d explain-scene scenes/advanced.sp3d > out/spinel_cli/explain.txt
 	printf '%s\n' 'disable=unused_material' > out/spinel_cli/lint_rules.txt
 	./sp3d lint scenes/advanced.sp3d --lint-rules out/spinel_cli/lint_rules.txt > out/spinel_cli/lint.txt
+	./sp3d bench scenes/spheres.sp3d -w 8 -h 8 --runs 1 --warmup 0 --stats > out/spinel_cli/bench.txt
 	ruby $(BUNDLE) render-tiles scenes/spheres.sp3d -o out/cruby.tiles.ppm -w 18 -h 10 --samples 1 --tile-size 8 --manifest out/cruby.tiles.manifest.txt
 	./sp3d render-tiles scenes/spheres.sp3d -o out/spinel.tiles.ppm -w 18 -h 10 --samples 1 --tile-size 8 --manifest out/spinel.tiles.manifest.txt
 	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/cruby.tiles.ppm out/spinel.tiles.ppm
@@ -117,6 +126,17 @@ release:
 
 bench-suite:
 	script/bench_suite
+
+bench-baseline:
+	script/bench_suite --output $(BENCH_BASELINE)
+
+bench-check:
+	@if [ ! -f "$(BENCH_BASELINE)" ]; then \
+		echo "Benchmark baseline not found: $(BENCH_BASELINE)"; \
+		echo "Create one with: make bench-baseline BENCH_BASELINE=$(BENCH_BASELINE)"; \
+		exit 2; \
+	fi
+	script/bench_suite --baseline $(BENCH_BASELINE) --max-regression $(BENCH_MAX_REGRESSION)
 
 clean:
 	rm -f $(BUNDLE) sp3d

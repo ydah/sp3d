@@ -1187,9 +1187,26 @@ class Main
   def self.ensure_dir(path)
     return if path.empty? || path == "."
     return if File.exist?(path)
-    ok = system("mkdir -p " + path)
+    ok = system("mkdir -p " + shell_escape_path(path))
     raise "FILE: failed to create directory: #{path}" if !ok
     true
+  end
+
+  def self.shell_escape_path(path)
+    value = path.to_s
+    return "''" if value.empty?
+    quoted = "'"
+    i = 0
+    while i < value.length
+      ch = value[i, 1]
+      if ch == "'"
+        quoted = quoted + %q('\'')
+      else
+        quoted = quoted + ch
+      end
+      i += 1
+    end
+    quoted + "'"
   end
 
   def self.parent_dir(path)
