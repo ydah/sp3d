@@ -37,6 +37,7 @@ class PackageWorkflow
     scene_path = path + "/" + values["entry_scene"].to_s
     Main.verify_packaged_scene(scene_path, strict_scene)
     verify_package_lock(path, values)
+    verify_packaged_dependencies(path, scene_path, strict_scene)
     puts "ok"
     Main::EXIT_SUCCESS
   end
@@ -44,12 +45,14 @@ class PackageWorkflow
   def self.verify_package_lock(path, values)
     entry_scene = values["entry_scene"].to_s
     raise "FILE: package lock missing entry_scene" if entry_scene.empty?
+    raise "FILE: package lock has unsafe entry_scene: #{entry_scene}" if unsafe_package_path?(entry_scene)
     verify_locked_file(path, entry_scene, values["entry_scene_checksum"].to_s, "entry scene")
     count = values["dependencies"].to_i
     i = 0
     while i < count
       dependency_path = values["dependency_#{i}_path"].to_s
       dependency_checksum = values["dependency_#{i}_checksum"].to_s
+      raise "FILE: package lock has unsafe dependency path: #{dependency_path}" if unsafe_package_path?(dependency_path)
       verify_locked_file(path, dependency_path, dependency_checksum, "dependency #{i}")
       i += 1
     end
@@ -65,6 +68,68 @@ class PackageWorkflow
       raise "OUTPUT: packaged #{label} checksum mismatch: #{relative_path}"
     end
     true
+  end
+
+  def self.verify_packaged_dependencies(package_dir, scene_path, strict_scene)
+    scene = SceneParser.new.parse(scene_path, strict_scene)
+    root = normalize_package_path(package_dir)
+    parent = Main.parent_dir(scene_path)
+    i = 0
+    while i < scene.dependency_count
+      dependency = scene.dependency_path(i).to_s
+      raise "FILE: packaged dependency path is empty" if dependency.empty?
+      full_path = dependency
+      if !dependency.start_with?("/") && !File.exist?(full_path)
+        full_path = parent.empty? ? dependency : parent + "/" + dependency
+      end
+      normalized = normalize_package_path(full_path)
+      if normalized != root && !normalized.start_with?(root + "/")
+        raise "FILE: packaged dependency escapes package: #{dependency}"
+      end
+      raise "FILE: packaged dependency not found: #{full_path}" if !File.exist?(full_path)
+      i += 1
+    end
+    true
+  end
+
+  def self.unsafe_package_path?(path)
+    value = path.to_s
+    return true if value.empty?
+    return true if value.start_with?("/")
+    parts = value.split("/")
+    i = 0
+    while i < parts.length
+      part = parts[i]
+      return true if part == ".."
+      i += 1
+    end
+    false
+  end
+
+  def self.normalize_package_path(path)
+    absolute = path.to_s.start_with?("/")
+    raw = path.to_s.split("/")
+    parts = []
+    i = 0
+    while i < raw.length
+      part = raw[i]
+      if part.empty? || part == "."
+        i += 1
+        next
+      end
+      if part == ".."
+        if parts.length > 0 && parts[parts.length - 1] != ".."
+          parts.pop
+        else
+          parts << part
+        end
+      else
+        parts << part
+      end
+      i += 1
+    end
+    prefix = absolute ? "/" : ""
+    prefix + parts.join("/")
   end
 end
 
@@ -153,7 +218,7 @@ class RenderWorkflow
       Main.render_signature(
         scene_file.to_s, width, height, samples, max_depth, mode, output_format,
         shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold,
-        sampler, diffuse_bounces, tile_size, tile_x, tile_y
+        sampler, diffuse_bounces, tile_size, tile_x, tile_y, accel, denoise.to_s
       )
     )
     Main.ensure_parent_dir(output)
@@ -185,7 +250,11 @@ class RenderWorkflow
         tile_size,
         tile_x,
         tile_y,
-        renderer
+        renderer,
+        accel,
+        denoise.to_s,
+        accumulate.to_s,
+        accumulate_strict
       )
     end
 

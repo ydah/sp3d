@@ -7,6 +7,8 @@ CRUBY_BUNDLE="${CRUBY_BUNDLE:-build/sp3d_all.rb}"
 TOLERANCE="${SPINEL_ADVANCED_TOLERANCE:-32}"
 MAX_MISMATCH="${SPINEL_ADVANCED_MAX_MISMATCH:-0}"
 MANIFEST="$OUT_DIR/MANIFEST.txt"
+REPORT_MD="$OUT_DIR/REPORT.md"
+REPORT_TSV="$OUT_DIR/report.tsv"
 
 mkdir -p "$OUT_DIR"
 
@@ -67,7 +69,33 @@ cat "$OUT_DIR/compare.txt"
   echo "max_mismatch=$MAX_MISMATCH"
   echo "compare_status=$COMPARE_STATUS"
 } > "$MANIFEST"
+
+COMPARE_SUMMARY="$(tr '\n' ';' < "$OUT_DIR/compare.txt")"
+{
+  echo "scene	width	height	samples	max_depth	tolerance	max_mismatch	compare_status	summary"
+  echo "scenes/advanced.sp3d	16	16	4	4	$TOLERANCE	$MAX_MISMATCH	$COMPARE_STATUS	$COMPARE_SUMMARY"
+} > "$REPORT_TSV"
+
+{
+  echo "# Spinel advanced render diff"
+  echo
+  echo "- scene: scenes/advanced.sp3d"
+  echo "- cruby_bundle: $CRUBY_BUNDLE"
+  echo "- sp3d_bin: $SP3D_BIN"
+  echo "- tolerance: $TOLERANCE"
+  echo "- max_mismatch: $MAX_MISMATCH"
+  echo "- compare_status: $COMPARE_STATUS"
+  echo
+  echo "## Compare output"
+  echo
+  echo '```text'
+  cat "$OUT_DIR/compare.txt"
+  echo '```'
+} > "$REPORT_MD"
+
 echo "advanced_diff_dir=$OUT_DIR"
 echo "advanced_diff_manifest=$MANIFEST"
+echo "advanced_diff_report=$REPORT_MD"
+echo "advanced_diff_tsv=$REPORT_TSV"
 
 exit "$COMPARE_STATUS"

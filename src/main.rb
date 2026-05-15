@@ -289,11 +289,11 @@ class Main
           tile_scene = SceneParser.new.parse(scene_file, strict_scene)
           tile_scene.build_acceleration(accel)
           render_prepared_scene_to_file(
-            tile_scene, scene_file, tile, width, height, samples, max_depth, mode, output_format,
+          tile_scene, scene_file, tile, width, height, samples, max_depth, mode, output_format,
             shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
             adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, x, y,
             stats, tile_manifest, denoise.to_s,
-            tile_accumulation_path(accumulate.to_s, tile), accumulate_strict
+            tile_accumulation_path(accumulate.to_s, tile), accumulate_strict, accel
           )
           pending_count += 1
         end
@@ -306,7 +306,7 @@ class Main
     status = run_stitch(pattern, output, tiles_x, tiles_y, output_format)
     return status if status != EXIT_SUCCESS
     manifest = output + ".manifest.txt" if manifest.empty?
-    write_tile_aggregate_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs)
+    write_tile_aggregate_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs, accel, denoise, accumulate, accumulate_strict)
     EXIT_SUCCESS
   end
 
@@ -339,7 +339,7 @@ class Main
           mode.to_s, output_format.to_s, shadow_samples, exposure, gamma,
           tone_map.to_s, seed + i, adaptive_threshold, progress, sampler.to_s,
           diffuse_bounces, 0, 0, 0, stats, "", denoise.to_s,
-          accumulation, accumulate_strict
+          accumulation, accumulate_strict, accel
         )
         print_stats(renderer, width, height, samples, max_depth, mode.to_s, shadow_samples, exposure, gamma, tone_map.to_s, adaptive_threshold, sampler.to_s, diffuse_bounces) if stats
       end
@@ -351,6 +351,7 @@ class Main
       lines = []
       lines << "sp3d_version=#{Sp3d::VERSION}"
       lines << "build_info=#{Sp3d::BUILD_INFO}"
+      lines << "runtime=#{spinel_runtime? ? "spinel" : "ruby"}"
       lines << "scene=#{scene_file}"
       lines << "scene_checksum=#{file_checksum(scene_file)}"
       lines << "template=#{template}"
@@ -359,6 +360,10 @@ class Main
       lines << "height=#{height}"
       lines << "samples=#{samples}"
       lines << "format=#{output_format}"
+      lines << "accel=#{accel}"
+      lines << "denoise=#{denoise}"
+      lines << "accumulate=#{accumulate_path}"
+      lines << "accumulate_strict=#{accumulate_strict ? "true" : "false"}"
       lines << "orbit_radius=#{format_float(orbit_radius)}"
       lines << "start_angle=#{format_float(start_angle)}"
       lines << "end_angle=#{format_float(end_angle)}"
@@ -374,7 +379,7 @@ class Main
     EXIT_SUCCESS
   end
 
-  def self.render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise = "none", accumulate = "", accumulate_strict = false)
+  def self.render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise = "none", accumulate = "", accumulate_strict = false, accel = "auto")
     width = 800 if width <= 0
     height = 600 if height <= 0
     samples = 1 if samples <= 0
@@ -400,7 +405,7 @@ class Main
       render_signature(
         scene_file, width, height, samples, max_depth, mode, output_format,
         shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold,
-        sampler, diffuse_bounces, tile_size, tile_x, tile_y
+        sampler, diffuse_bounces, tile_size, tile_x, tile_y, accel, denoise
       )
     )
     ensure_parent_dir(output)
@@ -409,7 +414,7 @@ class Main
     end
     if !manifest.empty?
       ensure_parent_dir(manifest)
-      write_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, renderer)
+      write_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, renderer, accel, denoise, accumulate, accumulate_strict)
     end
     renderer
   end
@@ -1006,7 +1011,7 @@ class Main
     processed
   end
 
-  def self.render_signature(scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y)
+  def self.render_signature(scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, accel = "auto", denoise = "none")
     parts = []
     parts << "scene_checksum=#{file_checksum(scene_file)}"
     parts << "size=#{width}x#{height}"
@@ -1022,6 +1027,8 @@ class Main
     parts << "adaptive_threshold=#{format_float(adaptive_threshold)}"
     parts << "sampler=#{sampler}"
     parts << "diffuse_bounces=#{diffuse_bounces}"
+    parts << "accel=#{accel}"
+    parts << "denoise=#{denoise}"
     parts << "tile_size=#{tile_size}"
     parts << "tile_x=#{tile_x}"
     parts << "tile_y=#{tile_y}"
@@ -1047,6 +1054,7 @@ class Main
     lines = []
     lines << "sp3d_version=#{Sp3d::VERSION}"
     lines << "build_info=#{Sp3d::BUILD_INFO}"
+    lines << "runtime=#{spinel_runtime? ? "spinel" : "ruby"}"
     lines << "image=#{image_path}"
     lines << "image_checksum=#{file_checksum(image_path)}"
     lines << "accumulated_frames=#{frames}"
@@ -1332,11 +1340,12 @@ class Main
     path[0, idx]
   end
 
-  def self.write_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, renderer)
+  def self.write_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, renderer, accel = "auto", denoise = "none", accumulate = "", accumulate_strict = false)
     stats = renderer.stats
     lines = []
     lines << "sp3d_version=#{Sp3d::VERSION}"
     lines << "build_info=#{Sp3d::BUILD_INFO}"
+    lines << "runtime=#{spinel_runtime? ? "spinel" : "ruby"}"
     lines << "scene=#{scene_file}"
     lines << "scene_checksum=#{file_checksum(scene_file)}"
     lines << "output=#{output}"
@@ -1354,6 +1363,10 @@ class Main
     lines << "adaptive_threshold=#{format_float(adaptive_threshold)}"
     lines << "sampler=#{sampler}"
     lines << "diffuse_bounces=#{diffuse_bounces}"
+    lines << "accel=#{accel}"
+    lines << "denoise=#{denoise}"
+    lines << "accumulate=#{accumulate}"
+    lines << "accumulate_strict=#{accumulate_strict ? "true" : "false"}"
     lines << "tile_size=#{tile_size}"
     lines << "tile_x=#{tile_x}"
     lines << "tile_y=#{tile_y}"
@@ -1367,7 +1380,7 @@ class Main
     true
   end
 
-  def self.write_tile_aggregate_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs)
+  def self.write_tile_aggregate_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs, accel = "auto", denoise = "none", accumulate = "", accumulate_strict = false)
     path = path.to_s
     scene_file = scene_file.to_s
     output = output.to_s
@@ -1380,6 +1393,7 @@ class Main
     lines = []
     lines << "sp3d_version=#{Sp3d::VERSION}"
     lines << "build_info=#{Sp3d::BUILD_INFO}"
+    lines << "runtime=#{spinel_runtime? ? "spinel" : "ruby"}"
     lines << "scene=#{scene_file}"
     lines << "scene_checksum=#{file_checksum(scene_file)}"
     lines << "output=#{output}"
@@ -1397,6 +1411,10 @@ class Main
     lines << "adaptive_threshold=#{format_float(adaptive_threshold)}"
     lines << "sampler=#{sampler}"
     lines << "diffuse_bounces=#{diffuse_bounces}"
+    lines << "accel=#{accel}"
+    lines << "denoise=#{denoise}"
+    lines << "accumulate=#{accumulate}"
+    lines << "accumulate_strict=#{accumulate_strict ? "true" : "false"}"
     lines << "tile_size=#{tile_size}"
     lines << "tiles_x=#{tiles_x}"
     lines << "tiles_y=#{tiles_y}"
