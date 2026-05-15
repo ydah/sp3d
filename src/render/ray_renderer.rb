@@ -49,6 +49,7 @@ class RayRenderer
     @rng_state = 1_234_567_890 if @rng_state == 0
     @camera = scene.camera
     @refract_ok = false
+    @color_pipeline = RenderColorPipeline.new(@exposure, @gamma, @tone_map)
   end
 
   attr_reader :stats
@@ -162,8 +163,7 @@ class RayRenderer
           @stats.record_sphere_bvh_leaf_test
           trace_sphere_range(ray, bvh.objects, node.first, node.count)
         else
-          stack << node.left if node.left >= 0
-          stack << node.right if node.right >= 0
+          push_ordered_children(stack, bvh, node, ray, @trace_hit_t)
         end
       end
     end
@@ -233,8 +233,7 @@ class RayRenderer
           @stats.record_bvh_leaf_test
           trace_triangle_range(ray, bvh.triangles, node.first, node.count)
         else
-          stack << node.left if node.left >= 0
-          stack << node.right if node.right >= 0
+          push_ordered_children(stack, bvh, node, ray, @trace_hit_t)
         end
       end
     end
@@ -542,8 +541,7 @@ class RayRenderer
           @stats.record_sphere_bvh_leaf_test
           return true if shadowed_by_sphere_range?(ray, bvh.objects, node.first, node.count, max_t)
         else
-          stack << node.left if node.left >= 0
-          stack << node.right if node.right >= 0
+          push_ordered_children(stack, bvh, node, ray, max_t)
         end
       end
     end
@@ -601,8 +599,7 @@ class RayRenderer
           @stats.record_bvh_leaf_test
           return true if shadowed_by_triangle_range?(ray, bvh.triangles, node.first, node.count, max_t)
         else
-          stack << node.left if node.left >= 0
-          stack << node.right if node.right >= 0
+          push_ordered_children(stack, bvh, node, ray, max_t)
         end
       end
     end
@@ -629,6 +626,29 @@ class RayRenderer
       pos.add(normal.mul_scalar(RAY_BIAS))
     else
       pos.sub(normal.mul_scalar(RAY_BIAS))
+    end
+  end
+
+  def push_ordered_children(stack, bvh, node, ray, max_t)
+    left = node.left
+    right = node.right
+    return if left < 0 && right < 0
+    if left < 0
+      stack << right
+      return
+    end
+    if right < 0
+      stack << left
+      return
+    end
+    left_t = bvh.bounds_entry_t(bvh.nodes[left], ray, max_t)
+    right_t = bvh.bounds_entry_t(bvh.nodes[right], ray, max_t)
+    if left_t <= right_t
+      stack << right if right_t < NO_HIT_T
+      stack << left if left_t < NO_HIT_T
+    else
+      stack << left if left_t < NO_HIT_T
+      stack << right if right_t < NO_HIT_T
     end
   end
 
@@ -710,32 +730,7 @@ class RayRenderer
   end
 
   def finish_color(color)
-    mapped = color.mul_scalar(@exposure)
-    if @tone_map == "reinhard"
-      mapped = Vec3.new(
-        mapped.x / (1.0 + mapped.x),
-        mapped.y / (1.0 + mapped.y),
-        mapped.z / (1.0 + mapped.z)
-      )
-    end
-    gamma_correct(mapped)
-  end
-
-  def gamma_correct(color)
-    Vec3.new(
-      gamma_correct_value(color.x),
-      gamma_correct_value(color.y),
-      gamma_correct_value(color.z)
-    )
-  end
-
-  def gamma_correct_value(value)
-    return 0.0 if value <= 0.0
-    return value if @gamma == 1.0
-    if @gamma > 1.9 && @gamma < 2.1
-      return Math.sqrt(value)
-    end
-    Math.exp(Math.log(value) / @gamma)
+    @color_pipeline.finish(color)
   end
 
   def clamp01_scalar(value)

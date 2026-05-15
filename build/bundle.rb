@@ -8,6 +8,8 @@ files = [
   "src/render/stats.rb",
   "src/render/ppm_writer.rb",
   "src/render/ppm_reader.rb",
+  "src/render/color_pipeline.rb",
+  "src/render/image_filters.rb",
   "src/objects/material.rb",
   "src/objects/texture.rb",
   "src/objects/light.rb",

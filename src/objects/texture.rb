@@ -67,6 +67,34 @@ class Texture
     x = @width - 1 if x >= @width
     y = @height - 1 if y >= @height
 
+    sample_bilinear(fu, 1.0 - fv)
+  end
+
+  def sample_bilinear(fu, fv)
+    fx = fu * (@width - 1).to_f
+    fy = fv * (@height - 1).to_f
+    x0 = floor_int(fx)
+    y0 = floor_int(fy)
+    x1 = x0 + 1
+    y1 = y0 + 1
+    x1 = @width - 1 if x1 >= @width
+    y1 = @height - 1 if y1 >= @height
+    tx = fx - x0.to_f
+    ty = fy - y0.to_f
+    c00 = pixel_color(x0, y0)
+    c10 = pixel_color(x1, y0)
+    c01 = pixel_color(x0, y1)
+    c11 = pixel_color(x1, y1)
+    top = c00.mul_scalar(1.0 - tx).add(c10.mul_scalar(tx))
+    bottom = c01.mul_scalar(1.0 - tx).add(c11.mul_scalar(tx))
+    top.mul_scalar(1.0 - ty).add(bottom.mul_scalar(ty))
+  end
+
+  def pixel_color(x, y)
+    x = 0 if x < 0
+    y = 0 if y < 0
+    x = @width - 1 if x >= @width
+    y = @height - 1 if y >= @height
     index = (y * @width + x) * 3 + @pixel_base
     Vec3.new(@pixels[index], @pixels[index + 1], @pixels[index + 2])
   end

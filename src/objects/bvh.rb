@@ -59,6 +59,11 @@ class TriangleBvh
     @bounds_t_max >= @bounds_t_min
   end
 
+  def bounds_entry_t(node, ray, max_t)
+    return 1.0e100 if !bounds_hit?(node, ray, max_t)
+    @bounds_t_min
+  end
+
   private
 
   def build_range(first, count, depth)

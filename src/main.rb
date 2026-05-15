@@ -33,6 +33,10 @@ class Main
       return run_schema
     end
 
+    if args.command == "examples"
+      return run_examples
+    end
+
     if args.command == "validate" || args.command == "lint" || args.command == "inspect"
       scene_file = args.scene_file
       scene = SceneParser.new.parse(scene_file.to_s, args.strict_scene)
@@ -45,6 +49,14 @@ class Main
         puts "ok"
       end
       return EXIT_SUCCESS
+    end
+
+    if args.command == "manifest"
+      return run_manifest_inspect(args.scene_file.to_s)
+    end
+
+    if args.command == "explain-scene"
+      return run_explain_scene(args.scene_file.to_s, args.strict_scene)
     end
 
     if args.command == "package"
@@ -162,6 +174,7 @@ class Main
       )
 
       image = renderer.render
+      image = post_process_image(image, args.accumulate.to_s, args.denoise.to_s)
       if is_render
         ensure_parent_dir(output)
         if !PPMWriter.write(image, output, output_format)
@@ -366,7 +379,8 @@ class Main
       while x < tiles_x
         tile = tile_pattern_path(pattern, x, y)
         tile_manifest = tile + ".manifest.txt"
-        if args.resume && tile_resume_valid?(tile, tile_manifest, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x, adaptive_threshold, sampler, diffuse_bounces, tile_size, x, y)
+        safe_resume = args.resume && args.denoise.to_s == "none" && args.accumulate.to_s.empty?
+        if safe_resume && tile_resume_valid?(tile, tile_manifest, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x, adaptive_threshold, sampler, diffuse_bounces, tile_size, x, y)
           puts "skip tile #{x},#{y}"
         else
           pending_tiles << [x, y, tile, tile_manifest]
@@ -387,29 +401,12 @@ class Main
 
   def self.render_tile_jobs(pending_tiles, jobs, args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
     return if pending_tiles.empty?
-    if jobs <= 1 || !thread_available?
-      i = 0
-      while i < pending_tiles.length
-        render_tile_job(pending_tiles[i], args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
-        i += 1
-      end
-      return
-    end
-
-    active = []
     i = 0
     while i < pending_tiles.length
-      job = pending_tiles[i]
-      active << Thread.new(job) do |tile_job|
-        render_tile_job(tile_job, args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
-      end
-      if active.length >= jobs
-        join_threads(active)
-        active = []
-      end
+      render_tile_job(pending_tiles[i], args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
       i += 1
     end
-    join_threads(active)
+    puts "jobs_fallback=sequential requested=#{jobs}" if jobs > 1
   end
 
   def self.render_tile_job(job, args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
@@ -421,20 +418,13 @@ class Main
       scene_file, tile, width, height, samples, max_depth, mode, output_format,
       shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
       adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, x, y,
-      args.strict_scene, args.stats, tile_manifest
+      args.strict_scene, args.stats, tile_manifest, args.denoise.to_s, tile_accumulation_path(args.accumulate.to_s, tile)
     )
   end
 
-  def self.join_threads(threads)
-    i = 0
-    while i < threads.length
-      threads[i].join
-      i += 1
-    end
-  end
-
-  def self.thread_available?
-    defined?(Thread).to_s == "constant"
+  def self.tile_accumulation_path(base, tile)
+    return "" if base.empty?
+    tile + ".accum.ppm"
   end
 
   def self.tile_resume_valid?(tile, manifest, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y)
@@ -483,11 +473,13 @@ class Main
       if args.resume && file_nonempty?(output)
         puts "skip frame #{i}"
       else
+        accumulation = ""
+        accumulation = output + ".accum.ppm" if !args.accumulate.to_s.empty?
         renderer = render_prepared_scene_to_file(
           scene, scene_file, output, args.width, args.height, args.samples, args.max_depth,
           args.mode.to_s, args.output_format.to_s, args.shadow_samples, args.exposure, args.gamma,
           args.tone_map.to_s, args.seed + i, args.adaptive_threshold, args.progress, args.sampler.to_s,
-          args.diffuse_bounces, 0, 0, 0, args.stats, ""
+          args.diffuse_bounces, 0, 0, 0, args.stats, "", args.denoise.to_s, accumulation
         )
         print_stats(renderer, args.width, args.height, args.samples, args.max_depth, args.mode.to_s, args.shadow_samples, args.exposure, args.gamma, args.tone_map.to_s, args.adaptive_threshold, args.sampler.to_s, args.diffuse_bounces) if args.stats
       end
@@ -498,12 +490,12 @@ class Main
     EXIT_SUCCESS
   end
 
-  def self.render_scene_to_file(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, strict_scene, stats, manifest)
+  def self.render_scene_to_file(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, strict_scene, stats, manifest, denoise = "none", accumulate = "")
     scene = SceneParser.new.parse(scene_file, strict_scene)
-    render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest)
+    render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise, accumulate)
   end
 
-  def self.render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest)
+  def self.render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise = "none", accumulate = "")
     width = 800 if width <= 0
     height = 600 if height <= 0
     samples = 1 if samples <= 0
@@ -521,6 +513,7 @@ class Main
     SceneValidator.new.validate_for_render(scene, width, height, samples, max_depth, shadow_samples, exposure, gamma, adaptive_threshold)
     renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, stats, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y)
     image = renderer.render
+    image = post_process_image(image, accumulate, denoise)
     ensure_parent_dir(output)
     if !PPMWriter.write(image, output, output_format)
       raise "OUTPUT: failed to write output: #{output}"
@@ -1089,6 +1082,55 @@ class Main
   def self.string_ends_with?(text, suffix)
     return false if text.length < suffix.length
     text[text.length - suffix.length, suffix.length] == suffix
+  end
+
+  def self.post_process_image(image, accumulate_path, denoise)
+    processed = image
+    if !accumulate_path.empty? && File.exist?(accumulate_path)
+      previous = PPMReader.read(accumulate_path)
+      processed = ImageFilters.average(processed, previous)
+    end
+    processed = ImageFilters.box_blur(processed) if denoise == "box"
+    if !accumulate_path.empty?
+      ensure_parent_dir(accumulate_path)
+      PPMWriter.write(processed, accumulate_path, "p3")
+    end
+    processed
+  end
+
+  def self.run_manifest_inspect(path)
+    if path.empty? || !File.exist?(path)
+      puts "manifest file not found: #{path}"
+      return EXIT_FILE_ERROR
+    end
+    text = File.read(path)
+    text.to_s.each_line do |line|
+      stripped = line.strip
+      next if stripped.empty?
+      next if stripped.start_with?("#")
+      puts stripped
+    end
+    EXIT_SUCCESS
+  end
+
+  def self.run_explain_scene(path, strict_scene)
+    scene = SceneParser.new.parse(path, strict_scene)
+    SceneValidator.new.validate(scene, strict_scene: strict_scene)
+    puts "scene=#{path}"
+    print_scene_inspect(scene)
+    print_lint_warnings(scene)
+    EXIT_SUCCESS
+  end
+
+  def self.run_examples
+    lines = []
+    lines << "ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 4 --denoise box"
+    lines << "ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced.ppm --manifest out/advanced.manifest.txt --tone-map reinhard --sampler stratified"
+    lines << "ruby build/sp3d_all.rb render-tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm --tile-size 256 --resume --manifest out/advanced_tiles.manifest.txt"
+    lines << "ruby build/sp3d_all.rb animate scenes/spheres.sp3d --frames 120 --frame-template out/frame_%f.ppm --resume"
+    lines << "ruby build/sp3d_all.rb package scenes/advanced.sp3d -o out/package --verify"
+    puts lines.join("\n")
+    EXIT_SUCCESS
   end
 
   def self.run_schema

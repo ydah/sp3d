@@ -30,7 +30,7 @@ class ArgParser
       return result
     end
 
-    if command == "schema"
+    if command == "schema" || command == "examples"
       return result
     end
 
@@ -47,7 +47,7 @@ class ArgParser
       result.is_animate = command == "animate"
       i += 1
       result.stats = true if result.is_bench
-    elsif command == "validate" || command == "lint" || command == "inspect" || command == "package" || command == "stitch" || command == "verify-package"
+    elsif command == "validate" || command == "lint" || command == "inspect" || command == "package" || command == "stitch" || command == "verify-package" || command == "manifest" || command == "explain-scene"
       if i >= ARGV.length
         arg_error("scene file is required for #{command}")
       end
@@ -118,7 +118,7 @@ class ArgParser
         i += 1
         arg_error("--tone-map requires value") if i >= ARGV.length
         tone_map = ARGV[i]
-        arg_error("unsupported tone-map: #{tone_map}") unless tone_map == "linear" || tone_map == "reinhard"
+        arg_error("unsupported tone-map: #{tone_map}") unless tone_map == "linear" || tone_map == "reinhard" || tone_map == "aces"
         result.tone_map = tone_map
       when "--seed"
         i += 1
@@ -228,6 +228,16 @@ class ArgParser
         i += 1
         arg_error("--camera-path requires value") if i >= ARGV.length
         result.camera_path = ARGV[i]
+      when "--denoise"
+        i += 1
+        arg_error("--denoise requires value") if i >= ARGV.length
+        denoise = ARGV[i]
+        arg_error("unsupported denoise: #{denoise}") unless denoise == "none" || denoise == "box"
+        result.denoise = denoise
+      when "--accumulate"
+        i += 1
+        arg_error("--accumulate requires value") if i >= ARGV.length
+        result.accumulate = ARGV[i]
       when "--runs"
         i += 1
         arg_error("--runs requires value") if i >= ARGV.length
@@ -269,10 +279,12 @@ class ArgParser
         --shadow-samples N   point light shadow samples (default: 1)
         --exposure N         linear exposure multiplier (default: 1.0)
         --gamma N            gamma correction value (default: 2.2)
-        --tone-map MODE      linear or reinhard (default: linear)
+        --tone-map MODE      linear, reinhard, or aces (default: linear)
         --seed N             deterministic random seed
         --adaptive-threshold N
                             stop pixel sampling early when luminance range is below N
+        --denoise MODE       none or box (default: none)
+        --accumulate PATH    average output with previous accumulation image
         --sampler MODE       random or stratified (default: random)
         --diffuse-bounces N  simple diffuse indirect bounces (default: 0)
         --progress           print row progress while rendering
@@ -307,6 +319,8 @@ class ArgParser
       sp3d inspect SCENE_FILE
       sp3d package SCENE_FILE -o PACKAGE_DIR [--strict-scene] [--verify] [--lockfile PATH]
       sp3d verify-package PACKAGE_DIR [--strict-scene]
+      sp3d manifest MANIFEST_FILE
+      sp3d explain-scene SCENE_FILE
       sp3d stitch TILE_PATTERN -o OUTPUT --tiles-x N --tiles-y N [--format p3|p6]
       sp3d bench SCENE_FILE [options]
         --runs N             measured runs (default: 5)
@@ -314,6 +328,7 @@ class ArgParser
         --max-regression N   accepted regression percentage for suite tooling
       sp3d doctor
       sp3d schema
+      sp3d examples
       sp3d version
     USAGE
   end
@@ -389,5 +404,7 @@ class ArgParser
     result.start_frame = 0
     result.end_frame = -1
     result.camera_path = ""
+    result.denoise = "none"
+    result.accumulate = ""
   end
 end
