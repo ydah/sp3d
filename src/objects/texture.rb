@@ -2,7 +2,7 @@ class Texture
   KIND_CHECKER = 0
   KIND_PPM = 1
 
-  attr_reader :name, :kind, :width, :height, :pixels
+  attr_reader :name, :kind, :width, :height, :pixels, :filter, :wrap
 
   def initialize(name, kind)
     @name = name

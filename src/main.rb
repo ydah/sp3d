@@ -41,10 +41,11 @@ class Main
       scene_file = args.scene_file
       scene = SceneParser.new.parse(scene_file.to_s, args.strict_scene)
       SceneValidator.new.validate(scene, strict_scene: args.strict_scene)
+      lint_rules = LintRuleSet.load(args.lint_rules.to_s)
       if args.command == "inspect"
         print_scene_inspect(scene)
       elsif args.command == "lint"
-        print_scene_lint(scene)
+        print_scene_lint(scene, lint_rules)
       else
         puts "ok"
       end
@@ -174,7 +175,17 @@ class Main
       )
 
       image = renderer.render
-      image = post_process_image(image, args.accumulate.to_s, args.denoise.to_s)
+      image = post_process_image(
+        image,
+        args.accumulate.to_s,
+        args.denoise.to_s,
+        args.accumulate_strict,
+        render_signature(
+          scene_file.to_s, width, height, samples, max_depth, mode, output_format,
+          shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold,
+          sampler, diffuse_bounces, tile_size, tile_x, tile_y
+        )
+      )
       if is_render
         ensure_parent_dir(output)
         if !PPMWriter.write(image, output, output_format)
@@ -418,7 +429,8 @@ class Main
       scene_file, tile, width, height, samples, max_depth, mode, output_format,
       shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
       adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, x, y,
-      args.strict_scene, args.stats, tile_manifest, args.denoise.to_s, tile_accumulation_path(args.accumulate.to_s, tile)
+      args.strict_scene, args.stats, tile_manifest, args.denoise.to_s,
+      tile_accumulation_path(args.accumulate.to_s, tile), args.accumulate_strict
     )
   end
 
@@ -479,7 +491,8 @@ class Main
           scene, scene_file, output, args.width, args.height, args.samples, args.max_depth,
           args.mode.to_s, args.output_format.to_s, args.shadow_samples, args.exposure, args.gamma,
           args.tone_map.to_s, args.seed + i, args.adaptive_threshold, args.progress, args.sampler.to_s,
-          args.diffuse_bounces, 0, 0, 0, args.stats, "", args.denoise.to_s, accumulation
+          args.diffuse_bounces, 0, 0, 0, args.stats, "", args.denoise.to_s,
+          accumulation, args.accumulate_strict
         )
         print_stats(renderer, args.width, args.height, args.samples, args.max_depth, args.mode.to_s, args.shadow_samples, args.exposure, args.gamma, args.tone_map.to_s, args.adaptive_threshold, args.sampler.to_s, args.diffuse_bounces) if args.stats
       end
@@ -490,12 +503,12 @@ class Main
     EXIT_SUCCESS
   end
 
-  def self.render_scene_to_file(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, strict_scene, stats, manifest, denoise = "none", accumulate = "")
+  def self.render_scene_to_file(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, strict_scene, stats, manifest, denoise = "none", accumulate = "", accumulate_strict = false)
     scene = SceneParser.new.parse(scene_file, strict_scene)
-    render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise, accumulate)
+    render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise, accumulate, accumulate_strict)
   end
 
-  def self.render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise = "none", accumulate = "")
+  def self.render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise = "none", accumulate = "", accumulate_strict = false)
     width = 800 if width <= 0
     height = 600 if height <= 0
     samples = 1 if samples <= 0
@@ -513,7 +526,17 @@ class Main
     SceneValidator.new.validate_for_render(scene, width, height, samples, max_depth, shadow_samples, exposure, gamma, adaptive_threshold)
     renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, stats, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y)
     image = renderer.render
-    image = post_process_image(image, accumulate, denoise)
+    image = post_process_image(
+      image,
+      accumulate,
+      denoise,
+      accumulate_strict,
+      render_signature(
+        scene_file, width, height, samples, max_depth, mode, output_format,
+        shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold,
+        sampler, diffuse_bounces, tile_size, tile_x, tile_y
+      )
+    )
     ensure_parent_dir(output)
     if !PPMWriter.write(image, output, output_format)
       raise "OUTPUT: failed to write output: #{output}"
@@ -636,7 +659,7 @@ class Main
     sprintf("%.6f", v)
   end
 
-  def self.print_scene_lint(scene)
+  def self.print_scene_lint(scene, lint_rules = nil)
     puts "ok"
     puts "format_version=#{scene.format_version}"
     puts "materials=#{scene.material_count}"
@@ -652,7 +675,7 @@ class Main
     puts "sphere_bvh_depth=#{scene.sphere_bvh.max_depth}"
     puts "lights=#{scene.point_lights.length + scene.directional_lights.length + scene.area_lights.length}"
     puts "dependencies=#{scene.dependency_count}"
-    print_lint_warnings(scene)
+    print_lint_warnings(scene, lint_rules)
   end
 
   def self.print_scene_inspect(scene)
@@ -685,7 +708,7 @@ class Main
     i = 0
     while i < scene.texture_count
       texture = scene.texture(i)
-      puts "texture_#{i}=#{texture.name},kind=#{texture.kind},size=#{texture.width}x#{texture.height}"
+      puts "texture_#{i}=#{texture.name},kind=#{texture.kind},size=#{texture.width}x#{texture.height},filter=#{texture.filter},wrap=#{texture.wrap}"
       i += 1
     end
     i = 0
@@ -695,28 +718,37 @@ class Main
     end
   end
 
-  def self.print_lint_warnings(scene)
+  def self.print_lint_warnings(scene, lint_rules = nil)
+    rules = lint_rules || LintRuleSet.new
     if scene.format_version != 1
-      puts "warning=unsupported_format_version:#{scene.format_version}"
+      puts "warning=unsupported_format_version:#{scene.format_version}" if rules.enabled?("unsupported_format_version")
     end
     i = 0
     while i < scene.material_count
-      puts "warning=unused_material:#{scene.material_name(i)}" if !scene.material_used?(i)
+      puts "warning=unused_material:#{scene.material_name(i)}" if !scene.material_used?(i) && rules.enabled?("unused_material")
       i += 1
     end
     i = 0
     while i < scene.texture_count
-      puts "warning=unused_texture:#{scene.texture_name(i)}" if !scene.texture_used?(i)
+      puts "warning=unused_texture:#{scene.texture_name(i)}" if !scene.texture_used?(i) && rules.enabled?("unused_texture")
       i += 1
     end
     i = 0
     while i < scene.warning_count
-      puts "warning=#{scene.warning(i)}"
+      warning = scene.warning(i)
+      puts "warning=#{warning}" if rules.enabled?(lint_warning_rule(warning))
       i += 1
     end
     if scene.point_lights.empty? && scene.directional_lights.empty? && scene.area_lights.empty?
-      puts "warning=no_lights"
+      puts "warning=no_lights" if rules.enabled?("no_lights")
     end
+  end
+
+  def self.lint_warning_rule(warning)
+    text = warning.to_s
+    return "unknown_obj_command" if text.start_with?("unknown obj command")
+    return "unknown_mtl_command" if text.start_with?("unknown mtl command")
+    "parser_warning"
   end
 
   def self.material_kind_name(kind)
@@ -1084,10 +1116,13 @@ class Main
     text[text.length - suffix.length, suffix.length] == suffix
   end
 
-  def self.post_process_image(image, accumulate_path, denoise)
+  def self.post_process_image(image, accumulate_path, denoise, accumulate_strict = false, signature = "")
     processed = image
     accumulated_frames = 1
     if !accumulate_path.empty? && File.exist?(accumulate_path)
+      if accumulate_strict && !progressive_signature_matches?(accumulate_path, signature)
+        raise "OUTPUT: accumulation manifest mismatch: #{accumulate_path}"
+      end
       previous = PPMReader.read(accumulate_path)
       old_frames = progressive_frame_count(accumulate_path)
       processed = ImageFilters.weighted_average(processed, previous, 1.0, old_frames.to_f)
@@ -1097,9 +1132,38 @@ class Main
     if !accumulate_path.empty?
       ensure_parent_dir(accumulate_path)
       PPMWriter.write(processed, accumulate_path, "p3")
-      write_progressive_manifest(accumulate_path + ".manifest.txt", accumulate_path, accumulated_frames)
+      write_progressive_manifest(accumulate_path + ".manifest.txt", accumulate_path, accumulated_frames, signature)
     end
     processed
+  end
+
+  def self.render_signature(scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y)
+    parts = []
+    parts << "scene_checksum=#{file_checksum(scene_file)}"
+    parts << "size=#{width}x#{height}"
+    parts << "samples=#{samples}"
+    parts << "max_depth=#{max_depth}"
+    parts << "mode=#{mode}"
+    parts << "format=#{output_format}"
+    parts << "shadow_samples=#{shadow_samples}"
+    parts << "exposure=#{format_float(exposure)}"
+    parts << "gamma=#{format_float(gamma)}"
+    parts << "tone_map=#{tone_map}"
+    parts << "seed=#{seed}"
+    parts << "adaptive_threshold=#{format_float(adaptive_threshold)}"
+    parts << "sampler=#{sampler}"
+    parts << "diffuse_bounces=#{diffuse_bounces}"
+    parts << "tile_size=#{tile_size}"
+    parts << "tile_x=#{tile_x}"
+    parts << "tile_y=#{tile_y}"
+    parts.join("|")
+  end
+
+  def self.progressive_signature_matches?(accumulate_path, signature)
+    manifest = accumulate_path + ".manifest.txt"
+    return false if !File.exist?(manifest)
+    values = read_key_values(manifest)
+    values["render_signature"].to_s == signature.to_s
   end
 
   def self.progressive_frame_count(accumulate_path)
@@ -1110,13 +1174,14 @@ class Main
     count <= 0 ? 1 : count
   end
 
-  def self.write_progressive_manifest(path, image_path, frames)
+  def self.write_progressive_manifest(path, image_path, frames, signature = "")
     lines = []
     lines << "sp3d_version=#{Sp3d::VERSION}"
     lines << "build_info=#{Sp3d::BUILD_INFO}"
     lines << "image=#{image_path}"
     lines << "image_checksum=#{file_checksum(image_path)}"
     lines << "accumulated_frames=#{frames}"
+    lines << "render_signature=#{signature}" if !signature.empty?
     File.write(path, lines.join("\n") + "\n")
   end
 

@@ -203,6 +203,10 @@ class Scene
     @textures[index].name
   end
 
+  def texture_properties(index)
+    @textures[index]
+  end
+
   def material_used?(index)
     i = 0
     while i < @spheres.length

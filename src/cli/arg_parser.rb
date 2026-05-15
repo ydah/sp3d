@@ -145,6 +145,10 @@ class ArgParser
         result.progress = true
       when "--strict-scene"
         result.strict_scene = true
+      when "--lint-rules"
+        i += 1
+        arg_error("--lint-rules requires value") if i >= ARGV.length
+        result.lint_rules = ARGV[i]
       when "--manifest"
         i += 1
         arg_error("--manifest requires value") if i >= ARGV.length
@@ -238,6 +242,8 @@ class ArgParser
         i += 1
         arg_error("--accumulate requires value") if i >= ARGV.length
         result.accumulate = ARGV[i]
+      when "--accumulate-strict"
+        result.accumulate_strict = true
       when "--runs"
         i += 1
         arg_error("--runs requires value") if i >= ARGV.length
@@ -285,10 +291,12 @@ class ArgParser
                             stop pixel sampling early when luminance range is below N
         --denoise MODE       none or box (default: none)
         --accumulate PATH    average output with previous accumulation image
+        --accumulate-strict  require accumulation manifest to match render settings
         --sampler MODE       random or stratified (default: random)
         --diffuse-bounces N  simple diffuse indirect bounces (default: 0)
         --progress           print row progress while rendering
         --manifest PATH      write render manifest text file
+        --lint-rules PATH    disable lint rules with lines like disable=unused_material
         --tile-size N        render one NxN tile instead of the full image
         --tile-x N           tile index on X axis
         --tile-y N           tile index on Y axis
@@ -406,5 +414,7 @@ class ArgParser
     result.camera_path = ""
     result.denoise = "none"
     result.accumulate = ""
+    result.accumulate_strict = false
+    result.lint_rules = ""
   end
 end

@@ -1,5 +1,5 @@
 class ArgParseResult
-  attr_accessor :command, :help, :scene_file, :width, :height, :samples, :output, :output_format, :max_depth, :mode, :stats, :is_render, :is_bench, :is_lint, :is_inspect, :is_doctor, :is_stitch, :is_package, :is_render_tiles, :is_animate, :bench_runs, :bench_warmups, :shadow_samples, :exposure, :gamma, :tone_map, :seed, :adaptive_threshold, :progress, :sampler, :diffuse_bounces, :strict_scene, :manifest, :tile_size, :tile_x, :tile_y, :tiles_x, :tiles_y, :jobs, :resume, :verify_package, :lockfile, :max_regression, :frames, :orbit_radius, :start_angle, :end_angle, :frame_template, :start_frame, :end_frame, :camera_path, :denoise, :accumulate
+  attr_accessor :command, :help, :scene_file, :width, :height, :samples, :output, :output_format, :max_depth, :mode, :stats, :is_render, :is_bench, :is_lint, :is_inspect, :is_doctor, :is_stitch, :is_package, :is_render_tiles, :is_animate, :bench_runs, :bench_warmups, :shadow_samples, :exposure, :gamma, :tone_map, :seed, :adaptive_threshold, :progress, :sampler, :diffuse_bounces, :strict_scene, :manifest, :tile_size, :tile_x, :tile_y, :tiles_x, :tiles_y, :jobs, :resume, :verify_package, :lockfile, :max_regression, :frames, :orbit_radius, :start_angle, :end_angle, :frame_template, :start_frame, :end_frame, :camera_path, :denoise, :accumulate, :accumulate_strict, :lint_rules
 
   def initialize
     @help = false
@@ -53,5 +53,7 @@ class ArgParseResult
     @camera_path = ""
     @denoise = "none"
     @accumulate = ""
+    @accumulate_strict = false
+    @lint_rules = ""
   end
 end
