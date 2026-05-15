@@ -18,7 +18,7 @@ BENCH_MAX_REGRESSION ?= 25
 SPINEL_ADVANCED_TOLERANCE ?= 32
 SPINEL_ADVANCED_BASELINE ?= out/spinel_advanced_baseline.tsv
 
-.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-cruby-bvh test-json-cli test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff spinel-advanced-baseline spinel-advanced-check compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci ci-cruby ci-spinel ci-release ci-performance full-check clean check-vendor check release release-check bench-suite bench-baseline bench-check
+.PHONY: bundle native spinel-compile-check spinel-compat run self-check test-cruby test-cruby-bvh test-json-cli test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff spinel-advanced-baseline spinel-advanced-check compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci ci-cruby ci-spinel ci-release ci-performance full-check clean check-vendor check release release-signed release-check bench-suite bench-history bench-baseline bench-check
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -48,6 +48,9 @@ spinel-compat:
 run:
 	mkdir -p out
 	./sp3d render scenes/spheres.sp3d -o out/spheres.ppm
+
+self-check: bundle
+	ruby $(BUNDLE) self-check
 
 test-cruby:
 	mkdir -p out
@@ -134,6 +137,7 @@ spinel-advanced-check: native
 ci-cruby: bundle
 	$(MAKE) test-suite
 	$(MAKE) test-json-cli
+	$(MAKE) self-check
 	$(MAKE) test-cruby-bvh
 	$(MAKE) golden-check
 
@@ -167,11 +171,17 @@ check:
 release:
 	script/release
 
+release-signed:
+	SIGN_RELEASE=1 script/release
+
 release-check:
 	script/release_check
 
 bench-suite:
 	script/bench_suite
+
+bench-history:
+	script/bench_suite --output out/bench_current.tsv --history out/bench_history.tsv
 
 bench-baseline:
 	script/bench_suite --update-baseline $(BENCH_BASELINE)
