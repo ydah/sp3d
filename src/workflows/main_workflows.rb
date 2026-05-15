@@ -308,6 +308,26 @@ class RenderWorkflow
       )
     end
 
+    if Main.json_output_requested?
+      values = {
+        "ok" => true,
+        "scene" => scene_file.to_s,
+        "output" => output,
+        "output_checksum" => Main.file_checksum(output),
+        "manifest" => manifest,
+        "runtime" => Main.spinel_runtime? ? "spinel" : "ruby",
+        "accel" => accel,
+        "effective_accel" => Main.effective_accel(accel),
+        "width" => width,
+        "height" => height,
+        "samples" => samples,
+        "rays" => renderer.stats.rays,
+        "intersections" => renderer.stats.intersections,
+        "elapsed" => renderer.stats.elapsed
+      }
+      puts Main.json_value(values)
+    end
+
     Main.print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples, exposure, gamma, tone_map, adaptive_threshold, sampler, diffuse_bounces) if stats
     Main::EXIT_SUCCESS
   end

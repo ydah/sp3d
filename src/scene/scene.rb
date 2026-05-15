@@ -347,5 +347,6 @@ class Scene
     end
     return if accel_value != "bvh"
     @triangle_bvh.build(@triangles)
+    @sphere_bvh.build(@spheres)
   end
 end

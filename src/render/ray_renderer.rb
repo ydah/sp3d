@@ -149,9 +149,55 @@ class RayRenderer
   end
 
   def trace_spheres(ray)
+    bvh = @scene.sphere_bvh
+    if bvh.ready?
+      trace_sphere_bvh(bvh, ray)
+      return
+    end
+
     objects = @scene.spheres
     i = 0
     last = objects.length
+    while i < last
+      obj = objects[i]
+      @stats.record_intersection
+      t = obj.intersect(ray)
+      if t > 0.0
+        if t < @trace_hit_t
+          @trace_hit_t = t
+          @trace_hit_pos = obj.last_hit_pos
+          @trace_hit_normal = obj.last_hit_normal
+          @trace_hit_material_index = obj.material_index
+          @trace_hit_u = obj.last_hit_u
+          @trace_hit_v = obj.last_hit_v
+        end
+      end
+      i += 1
+    end
+  end
+
+  def trace_sphere_bvh(bvh, ray)
+    stack = []
+    stack << 0
+    while stack.length > 0
+      node_index = stack.pop
+      node = bvh.nodes[node_index]
+      @stats.record_sphere_bvh_node_test
+      next if !bvh.bounds_hit?(node, ray, @trace_hit_t)
+
+      if node.leaf?
+        @stats.record_sphere_bvh_leaf_test
+        trace_sphere_bvh_leaf(bvh, node, ray)
+      else
+        push_ordered_children(stack, bvh, node, ray, @trace_hit_t)
+      end
+    end
+  end
+
+  def trace_sphere_bvh_leaf(bvh, node, ray)
+    objects = bvh.objects
+    i = node.first
+    last = node.first + node.count
     while i < last
       obj = objects[i]
       @stats.record_intersection
@@ -523,9 +569,49 @@ class RayRenderer
   end
 
   def shadowed_by_spheres?(ray, max_t)
+    bvh = @scene.sphere_bvh
+    if bvh.ready?
+      return shadowed_by_sphere_bvh?(bvh, ray, max_t)
+    end
+
     objects = @scene.spheres
     i = 0
     last = objects.length
+    while i < last
+      @stats.record_intersection
+      obj = objects[i]
+      t = obj.intersect(ray)
+      if t > EPSILON
+        return true if t < max_t && shadow_occluder?(obj.material_index, obj.last_hit_u, obj.last_hit_v)
+      end
+      i += 1
+    end
+    false
+  end
+
+  def shadowed_by_sphere_bvh?(bvh, ray, max_t)
+    stack = []
+    stack << 0
+    while stack.length > 0
+      node_index = stack.pop
+      node = bvh.nodes[node_index]
+      @stats.record_sphere_bvh_node_test
+      next if !bvh.bounds_hit?(node, ray, max_t)
+
+      if node.leaf?
+        @stats.record_sphere_bvh_leaf_test
+        return true if shadowed_by_sphere_bvh_leaf?(bvh, node, ray, max_t)
+      else
+        push_ordered_children(stack, bvh, node, ray, max_t)
+      end
+    end
+    false
+  end
+
+  def shadowed_by_sphere_bvh_leaf?(bvh, node, ray, max_t)
+    objects = bvh.objects
+    i = node.first
+    last = node.first + node.count
     while i < last
       @stats.record_intersection
       obj = objects[i]

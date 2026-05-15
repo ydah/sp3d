@@ -51,11 +51,23 @@ class Main
       SceneValidator.new.validate_scene(scene, args.strict_scene)
       lint_rules = LintRuleSet.load(args.lint_rules.to_s)
       if args.command == "inspect"
-        print_scene_inspect(scene)
+        if json_output_requested?
+          print_scene_inspect_json(scene)
+        else
+          print_scene_inspect(scene)
+        end
       elsif args.command == "lint"
-        print_scene_lint(scene, lint_rules)
+        if json_output_requested?
+          print_scene_lint_json(scene, lint_rules)
+        else
+          print_scene_lint(scene, lint_rules)
+        end
       else
-        puts "ok"
+        if json_output_requested?
+          puts json_value({ "ok" => true, "scene" => scene_file.to_s })
+        else
+          puts "ok"
+        end
       end
       return EXIT_SUCCESS
     end
@@ -80,6 +92,10 @@ class Main
       return run_verify_manifest(args.scene_file.to_s)
     end
 
+    if args.command == "render-from-manifest"
+      return run_render_from_manifest(args.scene_file.to_s, args.output.to_s)
+    end
+
     if args.command == "explain-scene"
       return ManifestWorkflow.run_explain_scene(args.scene_file.to_s, args.strict_scene)
     end
@@ -94,6 +110,16 @@ class Main
 
     if args.command == "stitch"
       return run_stitch(args.scene_file.to_s, args.output.to_s, args.tiles_x, args.tiles_y, args.output_format.to_s)
+    end
+
+    if args.command == "render-lock"
+      return run_render_lock(
+        args.scene_file.to_s, args.output.to_s, args.width, args.height, args.samples,
+        args.max_depth, args.mode.to_s, args.output_format.to_s, args.shadow_samples,
+        args.exposure, args.gamma, args.tone_map.to_s, args.seed, args.adaptive_threshold,
+        args.sampler.to_s, args.diffuse_bounces, args.strict_scene, args.accel.to_s,
+        args.denoise.to_s, args.accumulate.to_s, args.accumulate_strict
+      )
     end
 
     if args.command == "render-tiles"
@@ -221,6 +247,37 @@ class Main
     end
     rays_per_sec = elapsed_total <= 0.0 ? 0.0 : (total_rays.to_f / elapsed_total)
     intersections_per_ray = total_rays <= 0 ? 0.0 : (total_intersections.to_f / total_rays.to_f)
+
+    if json_output_requested?
+      puts json_value({
+        "ok" => true,
+        "bench_runs" => runs,
+        "warmup_runs" => warmups,
+        "width" => width,
+        "height" => height,
+        "samples" => samples,
+        "mode" => mode,
+        "max_depth" => max_depth,
+        "shadow_samples" => shadow_samples,
+        "exposure" => exposure,
+        "gamma" => gamma,
+        "tone_map" => tone_map,
+        "adaptive_threshold" => adaptive_threshold,
+        "sampler" => sampler,
+        "diffuse_bounces" => diffuse_bounces,
+        "elapsed_min" => elapsed_min,
+        "elapsed_avg" => elapsed_avg,
+        "elapsed_median" => elapsed_median,
+        "elapsed_max" => elapsed_max,
+        "rays" => total_rays,
+        "intersections" => total_intersections,
+        "hits" => total_hits,
+        "pixels" => total_pixels,
+        "intersections_per_ray" => intersections_per_ray,
+        "ray_rate" => rays_per_sec
+      })
+      return
+    end
 
     puts "bench_runs=#{runs}"
     puts "warmup_runs=#{warmups}"
@@ -550,6 +607,29 @@ class Main
     print_lint_warnings(scene, lint_rules)
   end
 
+  def self.print_scene_lint_json(scene, lint_rules = nil)
+    warnings = []
+    i = 0
+    while i < scene.warning_count
+      warning = scene.warning(i)
+      rule = warning.split(":")[0]
+      warnings << warning if lint_rules.nil? || lint_rules.enabled?(rule)
+      i += 1
+    end
+    puts json_value({
+      "ok" => true,
+      "format_version" => scene.format_version,
+      "materials" => scene.material_count,
+      "textures" => scene.texture_count,
+      "spheres" => scene.spheres.length,
+      "planes" => scene.planes.length,
+      "triangles" => scene.triangles.length,
+      "lights" => scene.point_lights.length + scene.directional_lights.length + scene.area_lights.length,
+      "dependencies" => scene.dependency_count,
+      "warnings" => warnings
+    })
+  end
+
   def self.print_scene_inspect(scene)
     camera = scene.camera
     puts "format_version=#{scene.format_version}"
@@ -588,6 +668,31 @@ class Main
       puts "dependency_" + i.to_s + "=" + scene.dependency_kind(i).to_s + ":" + scene.dependency_path(i).to_s
       i += 1
     end
+  end
+
+  def self.print_scene_inspect_json(scene)
+    camera = scene.camera
+    puts json_value({
+      "format_version" => scene.format_version,
+      "camera" => {
+        "origin" => [camera.origin.x, camera.origin.y, camera.origin.z],
+        "target" => [camera.target.x, camera.target.y, camera.target.z],
+        "fov" => camera.fov_deg,
+        "aperture" => camera.aperture,
+        "focus_distance" => camera.focus_distance
+      },
+      "materials" => scene.material_count,
+      "textures" => scene.texture_count,
+      "spheres" => scene.spheres.length,
+      "planes" => scene.planes.length,
+      "triangles" => scene.triangles.length,
+      "triangle_bvh_nodes" => scene.triangle_bvh.node_count,
+      "sphere_bvh_nodes" => scene.sphere_bvh.node_count,
+      "point_lights" => scene.point_lights.length,
+      "directional_lights" => scene.directional_lights.length,
+      "area_lights" => scene.area_lights.length,
+      "dependencies" => scene.dependency_count
+    })
   end
 
   def self.print_lint_warnings(scene, lint_rules = nil)
@@ -1189,6 +1294,87 @@ class Main
     errors.empty? ? EXIT_SUCCESS : EXIT_OUTPUT_ERROR
   end
 
+  def self.run_render_from_manifest(path, output_arg)
+    values = read_key_values(path)
+    scene = values["scene"].to_s
+    raise "FILE: manifest missing scene" if scene.empty?
+    output = output_arg.to_s
+    output = values["output"].to_s if !cli_option_supplied?("-o", "--output")
+    output = "out.ppm" if output.empty?
+    RenderWorkflow.run_command(
+      scene,
+      manifest_int(values, "width", size_width(values), 800),
+      manifest_int(values, "height", size_height(values), 600),
+      manifest_int(values, "samples", 1, 1),
+      output,
+      manifest_string(values, "format", "p3"),
+      manifest_int(values, "max_depth", 1, 1),
+      manifest_string(values, "mode", "ray"),
+      false,
+      false,
+      1,
+      0,
+      manifest_int(values, "shadow_samples", 1, 1),
+      manifest_float(values, "exposure", 1.0),
+      manifest_float(values, "gamma", 2.2),
+      manifest_string(values, "tone_map", "linear"),
+      manifest_int(values, "seed", 1_234_567_890, 1_234_567_890),
+      manifest_float(values, "adaptive_threshold", 0.0),
+      false,
+      manifest_string(values, "sampler", "random"),
+      manifest_int(values, "diffuse_bounces", 0, 0),
+      false,
+      "",
+      manifest_int(values, "tile_size", 0, 0),
+      manifest_int(values, "tile_x", 0, 0),
+      manifest_int(values, "tile_y", 0, 0),
+      manifest_string(values, "denoise", "none"),
+      "",
+      false,
+      manifest_string(values, "accel", "auto")
+    )
+  end
+
+  def self.run_render_lock(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, strict_scene, accel, denoise, accumulate, accumulate_strict)
+    output = "render.lock" if output.nil? || output.empty? || output == "out.ppm"
+    scene = SceneParser.new.parse(scene_file, strict_scene)
+    SceneValidator.new.validate_for_render(scene, width, height, samples, max_depth, shadow_samples, exposure, gamma, adaptive_threshold)
+    lines = []
+    lines << "sp3d_version=#{Sp3d::VERSION}"
+    lines << "build_info=#{Sp3d::BUILD_INFO}"
+    lines << "runtime=#{spinel_runtime? ? "spinel" : "ruby"}"
+    lines << "scene=#{scene_file}"
+    lines << "scene_checksum=#{file_checksum(scene_file)}"
+    lines << "width=#{width}"
+    lines << "height=#{height}"
+    lines << "samples=#{samples}"
+    lines << "max_depth=#{max_depth}"
+    lines << "mode=#{mode}"
+    lines << "format=#{output_format}"
+    lines << "shadow_samples=#{shadow_samples}"
+    lines << "exposure=#{format_float(exposure)}"
+    lines << "gamma=#{format_float(gamma)}"
+    lines << "tone_map=#{tone_map}"
+    lines << "seed=#{seed}"
+    lines << "adaptive_threshold=#{format_float(adaptive_threshold)}"
+    lines << "sampler=#{sampler}"
+    lines << "diffuse_bounces=#{diffuse_bounces}"
+    lines << "accel=#{accel}"
+    lines << "effective_accel=#{effective_accel(accel)}"
+    lines << "denoise=#{denoise}"
+    lines << "accumulate=#{accumulate}"
+    lines << "accumulate_strict=#{accumulate_strict ? "true" : "false"}"
+    append_dependency_manifest_lines(lines, scene)
+    ensure_parent_dir(output)
+    File.write(output, lines.join("\n") + "\n")
+    if json_output_requested?
+      puts json_value({ "ok" => true, "lockfile" => output, "dependencies" => scene.dependency_count })
+    else
+      puts "render_lock=#{output}" if !quiet_requested?
+    end
+    EXIT_SUCCESS
+  end
+
   def self.verify_manifest_errors(path)
     errors = []
     if path.to_s.empty? || !File.exist?(path)
@@ -1231,6 +1417,47 @@ class Main
       i += 1
     end
     errors
+  end
+
+  def self.manifest_string(values, key, default_value)
+    value = values[key].to_s
+    value.empty? ? default_value : value
+  end
+
+  def self.manifest_int(values, key, default_value, fallback)
+    value = values[key].to_s
+    return default_value if value.empty?
+    parsed = value.to_i
+    parsed == 0 && value != "0" ? fallback : parsed
+  end
+
+  def self.manifest_float(values, key, default_value)
+    value = values[key].to_s
+    return default_value if value.empty?
+    value.to_f
+  end
+
+  def self.size_width(values)
+    size = values["size"].to_s
+    idx = size.index("x")
+    return 800 if idx.nil?
+    size[0, idx].to_i
+  end
+
+  def self.size_height(values)
+    size = values["size"].to_s
+    idx = size.index("x")
+    return 600 if idx.nil?
+    size[idx + 1, size.length - idx - 1].to_i
+  end
+
+  def self.cli_option_supplied?(short_name, long_name)
+    i = 0
+    while i < ARGV.length
+      return true if ARGV[i] == short_name || ARGV[i] == long_name
+      i += 1
+    end
+    false
   end
 
   def self.checksum_data(data)
@@ -1412,13 +1639,26 @@ class Main
   end
 
   def self.emit_error(code, kind, message, parser)
+    stable_code = error_code(kind, message)
     if json_output_requested?
-      puts json_value({ "ok" => false, "error" => { "kind" => kind, "message" => message }, "exit_code" => code })
+      puts json_value({ "ok" => false, "error" => { "kind" => kind, "code" => stable_code, "message" => message }, "exit_code" => code })
     elsif !quiet_requested?
       puts(message)
       puts parser.print_usage if !parser.nil? && (message.include?("help") || message.include?("command"))
     end
     code
+  end
+
+  def self.error_code(kind, message)
+    text = message.to_s
+    return "SP3D_MANIFEST_CHECKSUM_MISMATCH" if text.include?("checksum mismatch")
+    return "SP3D_MANIFEST_NOT_FOUND" if text.include?("manifest not found")
+    return "SP3D_ARGUMENT_ERROR" if kind == "argument"
+    return "SP3D_FILE_ERROR" if kind == "file"
+    return "SP3D_SCENE_ERROR" if kind == "scene"
+    return "SP3D_OUTPUT_ERROR" if kind == "output"
+    return "SP3D_SELF_CHECK_ERROR" if kind == "self_check"
+    "SP3D_RUNTIME_ERROR"
   end
 
   def self.print_pairs(items)

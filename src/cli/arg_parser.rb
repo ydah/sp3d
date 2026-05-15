@@ -35,7 +35,7 @@ class ArgParser
     end
 
     i = 1
-    if command == "render" || command == "bench" || command == "render-tiles" || command == "animate"
+    if command == "render" || command == "bench" || command == "render-tiles" || command == "animate" || command == "render-lock"
       arg_error("scene file is required for #{command}") if i >= ARGV.length
       scene_file = ARGV[i]
       arg_error("scene file is empty") if scene_file.start_with?("-")
@@ -47,7 +47,7 @@ class ArgParser
       result.is_animate = command == "animate"
       i += 1
       result.stats = true if result.is_bench
-    elsif command == "validate" || command == "lint" || command == "inspect" || command == "package" || command == "stitch" || command == "verify-package" || command == "manifest" || command == "verify-manifest" || command == "explain-scene"
+    elsif command == "validate" || command == "lint" || command == "inspect" || command == "package" || command == "stitch" || command == "verify-package" || command == "manifest" || command == "verify-manifest" || command == "render-from-manifest" || command == "explain-scene"
       if i >= ARGV.length
         arg_error("scene file is required for #{command}")
       end
@@ -342,6 +342,8 @@ class ArgParser
       sp3d verify-package PACKAGE_DIR [--strict-scene]
       sp3d manifest MANIFEST_FILE
       sp3d verify-manifest MANIFEST_FILE [--json]
+      sp3d render-from-manifest MANIFEST_FILE [-o OUTPUT]
+      sp3d render-lock SCENE_FILE -o LOCKFILE [render options]
       sp3d explain-scene SCENE_FILE
       sp3d stitch TILE_PATTERN -o OUTPUT --tiles-x N --tiles-y N [--format p3|p6]
       sp3d bench SCENE_FILE [options]
