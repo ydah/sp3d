@@ -33,10 +33,12 @@ check-vendor:
 bundle:
 	ruby build/bundle.rb > $(BUNDLE)
 
-native: bundle check-vendor
+native: check-vendor
+	SP3D_BUILD_INFO="runtime=spinel,spinel=$(VENDOR)" ruby build/bundle.rb > $(BUNDLE)
 	script/spinel_no_warnings $(VENDOR) $(BUNDLE) -o sp3d
 
-spinel-compile-check: bundle check-vendor
+spinel-compile-check: check-vendor
+	SP3D_BUILD_INFO="runtime=spinel,spinel=$(VENDOR)" ruby build/bundle.rb > $(BUNDLE)
 	script/spinel_no_warnings $(VENDOR) -c $(BUNDLE)
 
 spinel-compat:

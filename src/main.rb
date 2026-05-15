@@ -85,6 +85,7 @@ class Main
     end
 
     if args.command == "render-tiles"
+      guard_acceleration_supported(args.accel.to_s)
       return run_render_tiles(
         args.scene_file.to_s, args.output.to_s, args.width, args.height, args.samples,
         args.max_depth, args.mode.to_s, args.output_format.to_s, args.shadow_samples,
@@ -96,6 +97,7 @@ class Main
     end
 
     if args.command == "animate"
+      guard_acceleration_supported(args.accel.to_s)
       return run_animate(
         args.scene_file.to_s, args.frames, args.output.to_s, args.frame_template.to_s,
         args.manifest.to_s, args.camera_path.to_s, args.start_frame, args.end_frame,
@@ -109,6 +111,7 @@ class Main
     end
 
     if args.is_render || args.is_bench
+      guard_acceleration_supported(args.accel.to_s)
       return RenderWorkflow.run_command(
         args.scene_file.to_s, args.width, args.height, args.samples, args.output.to_s,
         args.output_format.to_s, args.max_depth, args.mode.to_s, args.stats, args.is_bench,
@@ -1140,6 +1143,7 @@ class Main
     found = false
     puts "sp3d_version=#{Sp3d::VERSION}"
     puts "build_info=#{Sp3d::BUILD_INFO}"
+    puts "runtime=#{spinel_runtime? ? "spinel" : "ruby"}"
     found = true if doctor_path("spinel_parent", "../spinel/spinel")
     found = true if doctor_path("spinel_vendor", "vendor/spinel/spinel")
     path_spinel = find_path_spinel
@@ -1150,6 +1154,13 @@ class Main
       found = true
     end
     puts "bundle=#{File.exist?("build/sp3d_all.rb") ? "found" : "missing"}"
+    puts "release_binary=#{File.exist?("dist/sp3d") ? "found" : "missing"}"
+    puts "release_bundle=#{File.exist?("dist/sp3d_all.rb") ? "found" : "missing"}"
+    puts "release_checksums=#{File.exist?("dist/SHA256SUMS") ? "found" : "missing"}"
+    puts "golden_manifest=#{File.exist?("test/golden_manifest.txt") ? "found" : "missing"}"
+    puts "spinel_golden_manifest=#{File.exist?("test/spinel_golden_manifest.txt") ? "found" : "missing"}"
+    puts "accel_default=none"
+    puts "accel_bvh=#{spinel_runtime? ? "disabled" : "available"}"
     puts "p6_output=enabled"
     if found
       puts "result=ok"
@@ -1157,6 +1168,16 @@ class Main
     end
     puts "result=missing_spinel"
     EXIT_FILE_ERROR
+  end
+
+  def self.guard_acceleration_supported(accel)
+    return if accel.to_s != "bvh"
+    return if !spinel_runtime?
+    raise "ARG: --accel bvh is disabled in Spinel-built binaries because the current Spinel runtime can crash while traversing BVH nodes. Omit --accel or run the Ruby bundle for BVH experiments."
+  end
+
+  def self.spinel_runtime?
+    Sp3d::BUILD_INFO.to_s.include?("runtime=spinel") && !$0.to_s.end_with?(".rb")
   end
 
   def self.doctor_path(label, path)
