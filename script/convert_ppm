@@ -9,6 +9,8 @@ fi
 INPUT="$1"
 OUTPUT="$2"
 
+mkdir -p "$(dirname "$OUTPUT")"
+
 if command -v magick >/dev/null 2>&1; then
   magick "$INPUT" "$OUTPUT"
 elif command -v convert >/dev/null 2>&1; then

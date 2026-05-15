@@ -33,7 +33,7 @@ SPINEL_BIN=../spinel/spinel make release
 - point, directional, and rectangular area lights
 - exposure, gamma, Reinhard tone mapping, deterministic seed, stratified sampling, diffuse bounces, progress output, and adaptive sampling
 - scene `lint` and `inspect`
-- dependency packaging, tiled rendering, tile stitching, render manifests, and release scripts
+- structure-preserving dependency packaging, tiled rendering with resume, tile stitching, render manifests, and release scripts
 - P3 text PPM output and P6 binary PPM output
 
 ## CLI
@@ -47,7 +47,7 @@ ruby build/sp3d_all.rb validate scenes/spheres.sp3d
 ruby build/sp3d_all.rb lint scenes/advanced.sp3d
 ruby build/sp3d_all.rb inspect scenes/advanced.sp3d
 ruby build/sp3d_all.rb package scenes/advanced.sp3d -o out/package
-ruby build/sp3d_all.rb stitch out/tiles/tile_%x_%y.ppm -o out/final.ppm --tiles-x 4 --tiles-y 3
+ruby build/sp3d_all.rb stitch out/tiles/tile_%x_%y.ppm -o out/final.ppm --tiles-x 4 --tiles-y 3 --format p3
 ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --runs 5 --warmup 1
 ruby build/sp3d_all.rb doctor
 ruby build/sp3d_all.rb version
@@ -90,7 +90,7 @@ preset sky_day
 mesh_obj relative_obj_path fallback_material_name scale tx ty tz
 ```
 
-Unknown commands or invalid arguments cause parse errors with line numbers.
+Unknown scene commands or invalid arguments cause parse errors with line numbers. Unknown OBJ/MTL commands are collected as lint warnings, and `--strict-scene` promotes them to validation errors.
 Material `kind` is `lambert`, `mirror`, `metal`, `glass`, or `emissive`.
 OBJ import supports `v`, `vt`, `vn`, `usemtl`, `mtllib`, and `f` records, and triangulates polygon faces with a fan. MTL `map_Kd` accepts text P3 PPM textures.
 
@@ -199,10 +199,13 @@ make bench-suite
 Utility scripts:
 
 ```bash
-script/render_tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm --tile-size 256 --jobs 4 --resume
-script/bench_suite
+script/render_tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm --tile-size 256 --jobs 4 --resume --manifest out/advanced_tiles.manifest.txt --tone-map reinhard --sampler stratified --seed 42
+script/bench_suite --output out/bench.tsv
+script/bench_suite --baseline out/bench_baseline.tsv --output out/bench_current.tsv
 script/convert_ppm out/spheres.ppm out/spheres.png
 ```
+
+`package` preserves the dependency directory structure under the package directory and rewrites `.sp3d`, `.obj`, and `.mtl` references to remain relative inside the package. `render_tiles` writes per-tile render manifests and an aggregate tile manifest, and `stitch` supports smaller edge tiles from non-divisible image sizes.
 
 ## Troubleshooting
 

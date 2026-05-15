@@ -11,6 +11,9 @@ SAMPLES=1
 MAX_DEPTH=1
 SHADOW_SAMPLES=1
 RESUME=0
+MANIFEST=""
+FORMAT="p3"
+EXTRA_ARGS=""
 
 while [ "$#" -gt 0 ]; do
   case "$1" in
@@ -46,8 +49,36 @@ while [ "$#" -gt 0 ]; do
       SHADOW_SAMPLES="$2"
       shift 2
       ;;
+    --manifest)
+      MANIFEST="$2"
+      shift 2
+      ;;
+    --format)
+      FORMAT="$2"
+      EXTRA_ARGS="$EXTRA_ARGS $1 $2"
+      shift 2
+      ;;
+    --mode|--tone-map|--sampler|--seed|--adaptive-threshold|--diffuse-bounces|--exposure|--gamma)
+      EXTRA_ARGS="$EXTRA_ARGS $1 $2"
+      shift 2
+      ;;
+    --stats|--progress|--strict-scene)
+      EXTRA_ARGS="$EXTRA_ARGS $1"
+      shift
+      ;;
     --resume)
       RESUME=1
+      shift
+      ;;
+    --)
+      shift
+      while [ "$#" -gt 0 ]; do
+        EXTRA_ARGS="$EXTRA_ARGS $1"
+        shift
+      done
+      ;;
+    -*)
+      EXTRA_ARGS="$EXTRA_ARGS $1"
       shift
       ;;
     *)
@@ -69,6 +100,7 @@ fi
 
 ruby build/bundle.rb > build/sp3d_all.rb
 
+mkdir -p "$(dirname "$OUTPUT")"
 TILE_DIR="${OUTPUT}.tiles"
 mkdir -p "$TILE_DIR"
 PATTERN="$TILE_DIR/tile_%x_%y.ppm"
@@ -84,7 +116,8 @@ while [ "$y" -lt "$TILES_Y" ]; do
     if [ "$RESUME" -eq 1 ] && [ -s "$tile" ]; then
       echo "skip tile $x,$y"
     else
-      ruby build/sp3d_all.rb render "$SCENE" -o "$tile" -w "$WIDTH" -h "$HEIGHT" --tile-size "$TILE_SIZE" --tile-x "$x" --tile-y "$y" --samples "$SAMPLES" --max-depth "$MAX_DEPTH" --shadow-samples "$SHADOW_SAMPLES" &
+      tile_manifest="${tile}.manifest.txt"
+      ruby build/sp3d_all.rb render "$SCENE" -o "$tile" -w "$WIDTH" -h "$HEIGHT" --tile-size "$TILE_SIZE" --tile-x "$x" --tile-y "$y" --samples "$SAMPLES" --max-depth "$MAX_DEPTH" --shadow-samples "$SHADOW_SAMPLES" --manifest "$tile_manifest" $EXTRA_ARGS &
       running=$((running + 1))
       if [ "$running" -ge "$JOBS" ]; then
         wait
@@ -97,4 +130,34 @@ while [ "$y" -lt "$TILES_Y" ]; do
 done
 wait
 
-ruby build/sp3d_all.rb stitch "$PATTERN" -o "$OUTPUT" --tiles-x "$TILES_X" --tiles-y "$TILES_Y"
+ruby build/sp3d_all.rb stitch "$PATTERN" -o "$OUTPUT" --tiles-x "$TILES_X" --tiles-y "$TILES_Y" --format "$FORMAT"
+
+FINAL_MANIFEST="$MANIFEST"
+if [ -z "$FINAL_MANIFEST" ]; then
+  FINAL_MANIFEST="${OUTPUT}.manifest.txt"
+fi
+mkdir -p "$(dirname "$FINAL_MANIFEST")"
+{
+  echo "output=$OUTPUT"
+  echo "scene=$SCENE"
+  echo "width=$WIDTH"
+  echo "height=$HEIGHT"
+  echo "tile_size=$TILE_SIZE"
+  echo "format=$FORMAT"
+  echo "tiles_x=$TILES_X"
+  echo "tiles_y=$TILES_Y"
+  echo "tile_dir=$TILE_DIR"
+  y=0
+  while [ "$y" -lt "$TILES_Y" ]; do
+    x=0
+    while [ "$x" -lt "$TILES_X" ]; do
+      tile="$TILE_DIR/tile_${x}_${y}.ppm"
+      echo "tile_${x}_${y}=$tile"
+      if [ -s "${tile}.manifest.txt" ]; then
+        echo "tile_${x}_${y}_manifest=${tile}.manifest.txt"
+      fi
+      x=$((x + 1))
+    done
+    y=$((y + 1))
+  done
+} > "$FINAL_MANIFEST"
