@@ -1,0 +1,19 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -ne 2 ]; then
+  echo "usage: script/convert_ppm INPUT.ppm OUTPUT.png" >&2
+  exit 1
+fi
+
+INPUT="$1"
+OUTPUT="$2"
+
+if command -v magick >/dev/null 2>&1; then
+  magick "$INPUT" "$OUTPUT"
+elif command -v convert >/dev/null 2>&1; then
+  convert "$INPUT" "$OUTPUT"
+else
+  echo "ImageMagick not found. Install 'magick' or 'convert' to convert PPM files." >&2
+  exit 2
+fi

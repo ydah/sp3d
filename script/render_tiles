@@ -1,0 +1,100 @@
+#!/bin/sh
+set -eu
+
+SCENE=""
+OUTPUT="out/tiled.ppm"
+WIDTH=800
+HEIGHT=600
+TILE_SIZE=256
+JOBS=1
+SAMPLES=1
+MAX_DEPTH=1
+SHADOW_SAMPLES=1
+RESUME=0
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    -o|--output)
+      OUTPUT="$2"
+      shift 2
+      ;;
+    -w|--width)
+      WIDTH="$2"
+      shift 2
+      ;;
+    -h|--height)
+      HEIGHT="$2"
+      shift 2
+      ;;
+    --tile-size)
+      TILE_SIZE="$2"
+      shift 2
+      ;;
+    --jobs)
+      JOBS="$2"
+      shift 2
+      ;;
+    --samples)
+      SAMPLES="$2"
+      shift 2
+      ;;
+    --max-depth)
+      MAX_DEPTH="$2"
+      shift 2
+      ;;
+    --shadow-samples)
+      SHADOW_SAMPLES="$2"
+      shift 2
+      ;;
+    --resume)
+      RESUME=1
+      shift
+      ;;
+    *)
+      if [ -z "$SCENE" ]; then
+        SCENE="$1"
+        shift
+      else
+        echo "unknown argument: $1" >&2
+        exit 1
+      fi
+      ;;
+  esac
+done
+
+if [ -z "$SCENE" ]; then
+  echo "usage: script/render_tiles SCENE -o OUTPUT [--tile-size N] [--jobs N]" >&2
+  exit 1
+fi
+
+ruby build/bundle.rb > build/sp3d_all.rb
+
+TILE_DIR="${OUTPUT}.tiles"
+mkdir -p "$TILE_DIR"
+PATTERN="$TILE_DIR/tile_%x_%y.ppm"
+TILES_X=$(( (WIDTH + TILE_SIZE - 1) / TILE_SIZE ))
+TILES_Y=$(( (HEIGHT + TILE_SIZE - 1) / TILE_SIZE ))
+
+running=0
+y=0
+while [ "$y" -lt "$TILES_Y" ]; do
+  x=0
+  while [ "$x" -lt "$TILES_X" ]; do
+    tile="$TILE_DIR/tile_${x}_${y}.ppm"
+    if [ "$RESUME" -eq 1 ] && [ -s "$tile" ]; then
+      echo "skip tile $x,$y"
+    else
+      ruby build/sp3d_all.rb render "$SCENE" -o "$tile" -w "$WIDTH" -h "$HEIGHT" --tile-size "$TILE_SIZE" --tile-x "$x" --tile-y "$y" --samples "$SAMPLES" --max-depth "$MAX_DEPTH" --shadow-samples "$SHADOW_SAMPLES" &
+      running=$((running + 1))
+      if [ "$running" -ge "$JOBS" ]; then
+        wait
+        running=0
+      fi
+    fi
+    x=$((x + 1))
+  done
+  y=$((y + 1))
+done
+wait
+
+ruby build/sp3d_all.rb stitch "$PATTERN" -o "$OUTPUT" --tiles-x "$TILES_X" --tiles-y "$TILES_Y"

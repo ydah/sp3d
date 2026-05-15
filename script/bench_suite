@@ -1,0 +1,15 @@
+#!/bin/sh
+set -eu
+
+ruby build/bundle.rb > build/sp3d_all.rb
+
+WIDTH="${WIDTH:-160}"
+HEIGHT="${HEIGHT:-120}"
+RUNS="${RUNS:-3}"
+WARMUP="${WARMUP:-1}"
+
+printf 'scene\twidth\theight\truns\n'
+for scene in scenes/spheres.sp3d scenes/mesh.sp3d scenes/advanced.sp3d; do
+  printf '%s\t%s\t%s\t%s\n' "$scene" "$WIDTH" "$HEIGHT" "$RUNS"
+  ruby build/sp3d_all.rb bench "$scene" -w "$WIDTH" -h "$HEIGHT" --runs "$RUNS" --warmup "$WARMUP"
+done
