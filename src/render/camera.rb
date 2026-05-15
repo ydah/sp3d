@@ -25,9 +25,13 @@ class Camera
   end
 
   def generate_ray_sample(pixel_x, pixel_y, width, height, lens_u, lens_v)
-    aspect = width.to_f / height.to_f
-    sx = (pixel_x.to_f / width.to_f - 0.5) * 2.0
-    sy = (0.5 - pixel_y.to_f / height.to_f) * 2.0
+    safe_width = width.to_i
+    safe_height = height.to_i
+    safe_width = 1 if safe_width <= 0
+    safe_height = 1 if safe_height <= 0
+    aspect = safe_width.to_f / safe_height.to_f
+    sx = (pixel_x.to_f / safe_width.to_f - 0.5) * 2.0
+    sy = (0.5 - pixel_y.to_f / safe_height.to_f) * 2.0
 
     px = sx * aspect * @fov_scale
     py = sy * @fov_scale
