@@ -79,6 +79,23 @@ end
 def inspect_smoke
   run("#{BIN} lint scenes/advanced.sp3d")
   run("#{BIN} inspect scenes/advanced.sp3d")
+  run("#{BIN} doctor")
+  run("#{BIN} validate scenes/spheres.sp3d --strict-scene")
+end
+
+def package_smoke
+  package_dir = "#{OUT}/package"
+  ensure_dir(package_dir)
+  run("#{BIN} package scenes/advanced.sp3d -o #{package_dir}")
+  raise "missing package manifest" unless File.exist?("#{package_dir}/PACKAGE.txt")
+end
+
+def stitch_smoke
+  run("#{BIN} render scenes/spheres.sp3d -o #{OUT}/stitch_0_0.ppm -w 16 -h 8 --samples 1 --tile-size 8 --tile-x 0 --tile-y 0")
+  run("#{BIN} render scenes/spheres.sp3d -o #{OUT}/stitch_1_0.ppm -w 16 -h 8 --samples 1 --tile-size 8 --tile-x 1 --tile-y 0")
+  run("#{BIN} stitch #{OUT}/stitch_%x_%y.ppm -o #{OUT}/stitched.ppm --tiles-x 2 --tiles-y 1")
+  data = File.read("#{OUT}/stitched.ppm")
+  raise "empty stitched output" if data.empty?
 end
 
 def ensure_dir(path)
@@ -96,6 +113,8 @@ def main
   unit_smoke
   bench_smoke
   inspect_smoke
+  package_smoke
+  stitch_smoke
   puts "all tests passed"
 end
 

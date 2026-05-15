@@ -2,10 +2,25 @@
 
 `sp3d` is a minimal CPU ray tracer written in Ruby and prepared to be compiled with Spinel.
 
-## Features (MVP)
+## Quickstart
+
+```bash
+ruby build/bundle.rb > build/sp3d_all.rb
+ruby build/sp3d_all.rb doctor
+ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600
+```
+
+With Spinel:
+
+```bash
+SPINEL_BIN=../spinel/spinel make full-check
+SPINEL_BIN=../spinel/spinel make release
+```
+
+## Features
 
 - `.sp3d` scene format parser
-- CLI commands: `render`, `validate`, `lint`, `inspect`, `bench`, `version`
+- CLI commands: `render`, `validate`, `lint`, `inspect`, `package`, `stitch`, `bench`, `doctor`, `version`
 - sphere/plane/triangle intersections
 - pinhole camera and depth of field
 - Lambert diffuse shading
@@ -18,6 +33,7 @@
 - point, directional, and rectangular area lights
 - exposure, gamma, Reinhard tone mapping, deterministic seed, stratified sampling, diffuse bounces, progress output, and adaptive sampling
 - scene `lint` and `inspect`
+- dependency packaging, tiled rendering, tile stitching, render manifests, and release scripts
 - P3 text PPM output and P6 binary PPM output
 
 ## CLI
@@ -30,6 +46,8 @@ ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced_tile.ppm -w 8
 ruby build/sp3d_all.rb validate scenes/spheres.sp3d
 ruby build/sp3d_all.rb lint scenes/advanced.sp3d
 ruby build/sp3d_all.rb inspect scenes/advanced.sp3d
+ruby build/sp3d_all.rb package scenes/advanced.sp3d -o out/package
+ruby build/sp3d_all.rb stitch out/tiles/tile_%x_%y.ppm -o out/final.ppm --tiles-x 4 --tiles-y 3
 ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --runs 5 --warmup 1
 ruby build/sp3d_all.rb doctor
 ruby build/sp3d_all.rb version
@@ -175,4 +193,19 @@ make test-suite
 make full-check
 make check
 make release
+make bench-suite
 ```
+
+Utility scripts:
+
+```bash
+script/render_tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm --tile-size 256 --jobs 4 --resume
+script/bench_suite
+script/convert_ppm out/spheres.ppm out/spheres.png
+```
+
+## Troubleshooting
+
+- Run `ruby build/sp3d_all.rb doctor` to check bundle and Spinel discovery.
+- Run `ruby build/sp3d_all.rb inspect SCENE` to list geometry, materials, textures, BVH stats, and dependencies.
+- Run `ruby build/sp3d_all.rb lint SCENE --strict-scene` in CI to reject unsupported scene versions and unused resources.
