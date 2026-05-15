@@ -123,6 +123,9 @@ class SceneValidator
       ior = scene.material_ior(i)
       emission = scene.material_emission(i)
       texture_index = scene.material_texture_index(i)
+      alpha = scene.material_alpha(i)
+      alpha_texture_index = scene.material_alpha_texture_index(i)
+      normal_texture_index = scene.material_normal_texture_index(i)
 
       if !finite_number?(r) || !finite_number?(g) || !finite_number?(b)
         add_error("material #{name} has invalid color values")
@@ -155,10 +158,22 @@ class SceneValidator
       if emission < 0.0
         add_error("material #{name} emission must be >= 0")
       end
+      if alpha < 0.0 || alpha > 1.0
+        add_error("material #{name} alpha must be in 0.0..1.0")
+      end
       if texture_index >= scene.texture_count
         add_error("material #{name} texture index out of range: #{texture_index}")
       end
+      if alpha_texture_index >= scene.texture_count
+        add_error("material #{name} alpha texture index out of range: #{alpha_texture_index}")
+      end
+      if normal_texture_index >= scene.texture_count
+        add_error("material #{name} normal texture index out of range: #{normal_texture_index}")
+      end
       i += 1
+    end
+    if scene.environment_texture_index >= scene.texture_count
+      add_error("environment texture index out of range: #{scene.environment_texture_index}")
     end
   end
 

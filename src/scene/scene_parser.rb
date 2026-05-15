@@ -87,11 +87,29 @@ class SceneParser
       when "texture_ppm"
         expect_args!(cmd, path, line_no, arg_count, 3)
         add_ppm_texture(scene, parts[1], resolve_path(path, parts[2]), parse_float(path, line_no, parts[3]), path, line_no)
+      when "environment_ppm"
+        expect_args!(cmd, path, line_no, arg_count, 2)
+        add_ppm_texture(scene, "__environment", resolve_path(path, parts[1]), parse_float(path, line_no, parts[2]), path, line_no)
+        scene.set_environment_texture("__environment")
       when "material_texture"
         expect_args!(cmd, path, line_no, arg_count, 2)
         scene_error("#{path}:#{line_no}: material not found: #{parts[1]}") if scene.material_index(parts[1]) < 0
         scene_error("#{path}:#{line_no}: texture not found: #{parts[2]}") if scene.texture_index(parts[2]) < 0
         scene.set_material_texture(parts[1], parts[2])
+      when "material_alpha"
+        expect_args!(cmd, path, line_no, arg_count, 2)
+        scene_error("#{path}:#{line_no}: material not found: #{parts[1]}") if scene.material_index(parts[1]) < 0
+        scene.set_material_alpha(parts[1], parse_float(path, line_no, parts[2]))
+      when "material_alpha_texture"
+        expect_args!(cmd, path, line_no, arg_count, 3)
+        scene_error("#{path}:#{line_no}: material not found: #{parts[1]}") if scene.material_index(parts[1]) < 0
+        scene_error("#{path}:#{line_no}: texture not found: #{parts[2]}") if scene.texture_index(parts[2]) < 0
+        scene.set_material_alpha_texture(parts[1], parts[2], parse_float(path, line_no, parts[3]))
+      when "material_normal", "material_bump"
+        expect_args!(cmd, path, line_no, arg_count, 3)
+        scene_error("#{path}:#{line_no}: material not found: #{parts[1]}") if scene.material_index(parts[1]) < 0
+        scene_error("#{path}:#{line_no}: texture not found: #{parts[2]}") if scene.texture_index(parts[2]) < 0
+        scene.set_material_normal_texture(parts[1], parts[2], parse_float(path, line_no, parts[3]))
       when "light_point"
         parse_point_light(scene, path, line_no, parts, arg_count)
       when "light_directional"
@@ -432,6 +450,8 @@ class SceneParser
     alpha = 1.0
     illum = 2
     map_kd = ""
+    map_d = ""
+    map_bump = ""
     line_no = 0
 
     text.to_s.each_line do |raw_line|
@@ -442,7 +462,7 @@ class SceneParser
       parts = tokenize_line(line)
       cmd = parts[0]
       if cmd == "newmtl"
-        add_current_mtl_material(scene, current, kd, ke, ks, ns, ni, alpha, illum, map_kd, mtl_path, line_no)
+        add_current_mtl_material(scene, current, kd, ke, ks, ns, ni, alpha, illum, map_kd, map_d, map_bump, mtl_path, line_no)
         current = parts.length > 1 ? parts[1] : ""
         kd = Vec3.new(0.8, 0.8, 0.8)
         ke = Vec3.new(0.0, 0.0, 0.0)
@@ -452,6 +472,8 @@ class SceneParser
         alpha = 1.0
         illum = 2
         map_kd = ""
+        map_d = ""
+        map_bump = ""
       elsif cmd == "Ka" && parts.length >= 4
         # Ambient color is accepted for MTL compatibility; direct lighting uses Kd/Ke.
       elsif cmd == "Kd" && parts.length >= 4
@@ -474,15 +496,19 @@ class SceneParser
         # Transmission filter is accepted; glass is approximated through Ni/alpha/illum.
       elsif cmd == "map_Kd" && parts.length >= 2
         map_kd = resolve_path(mtl_path, parts[1])
+      elsif cmd == "map_d" && parts.length >= 2
+        map_d = resolve_path(mtl_path, parts[1])
+      elsif (cmd == "map_Bump" || cmd == "map_bump" || cmd == "bump") && parts.length >= 2
+        map_bump = resolve_path(mtl_path, parts[parts.length - 1])
       else
         scene.add_warning("unknown_mtl_command:#{mtl_path}:#{line_no}:#{cmd}")
       end
     end
 
-    add_current_mtl_material(scene, current, kd, ke, ks, ns, ni, alpha, illum, map_kd, mtl_path, line_no)
+    add_current_mtl_material(scene, current, kd, ke, ks, ns, ni, alpha, illum, map_kd, map_d, map_bump, mtl_path, line_no)
   end
 
-  def add_current_mtl_material(scene, name, kd, ke, ks, ns, ni, alpha, illum, map_kd, path, line_no)
+  def add_current_mtl_material(scene, name, kd, ke, ks, ns, ni, alpha, illum, map_kd, map_d, map_bump, path, line_no)
     return if name.empty?
     return if scene.has_material?(name)
 
@@ -506,11 +532,21 @@ class SceneParser
     reflectivity = 1.0 - roughness if reflectivity <= 0.0
     reflectivity = 0.0 if kind == Material::KIND_LAMBERT
 
-    scene.add_material(name, kd.x, kd.y, kd.z, kind, roughness, reflectivity, ni, emission)
+    scene.add_material(name, kd.x, kd.y, kd.z, kind, roughness, reflectivity, ni, emission, alpha)
     if !map_kd.empty?
       texture_name = name + "_map_Kd"
       add_ppm_texture(scene, texture_name, map_kd, 1.0, path, line_no)
       scene.set_material_texture(name, texture_name)
+    end
+    if !map_d.empty?
+      texture_name = name + "_map_d"
+      add_ppm_texture(scene, texture_name, map_d, 1.0, path, line_no)
+      scene.set_material_alpha_texture(name, texture_name, 0.5)
+    end
+    if !map_bump.empty?
+      texture_name = name + "_map_Bump"
+      add_ppm_texture(scene, texture_name, map_bump, 1.0, path, line_no)
+      scene.set_material_normal_texture(name, texture_name, 1.0)
     end
   end
 

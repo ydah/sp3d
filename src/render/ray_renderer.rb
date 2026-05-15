@@ -131,6 +131,11 @@ class RayRenderer
     trace_triangles(ray)
 
     return background_for(ray) if @trace_hit_material_index < 0
+    if material_cutout?(@trace_hit_material_index, @trace_hit_u, @trace_hit_v)
+      return background_for(ray) if depth + 1 >= @max_depth
+      pass_origin = ray.point_at(@trace_hit_t + RAY_BIAS)
+      return trace_ray(Ray.new(pass_origin, ray.dir), depth + 1)
+    end
 
     @stats.record_hit
     return shade(@trace_hit_pos, @trace_hit_normal, @trace_hit_material_index, ray, depth, @trace_hit_u, @trace_hit_v)
@@ -259,6 +264,7 @@ class RayRenderer
   def shade(pos, normal, material_index, ray, depth, hit_u, hit_v)
     material_kind = @scene.material_kind(material_index)
     material_color = material_surface_color(material_index, hit_u, hit_v)
+    normal = material_shading_normal(material_index, normal, hit_u, hit_v)
     if material_kind == Material::KIND_EMISSIVE
       return material_color.mul_scalar(@scene.material_emission(material_index))
     end
@@ -299,6 +305,48 @@ class RayRenderer
     return base if texture_index < 0
     texture_color = @scene.texture(texture_index).sample(hit_u, hit_v)
     base.mul_vec(texture_color)
+  end
+
+  def material_opacity(material_index, hit_u, hit_v)
+    alpha = @scene.material_alpha(material_index)
+    texture_index = @scene.material_alpha_texture_index(material_index)
+    if texture_index >= 0
+      alpha = alpha * @scene.texture(texture_index).sample(hit_u, hit_v).luminance
+    end
+    clamp01_scalar(alpha)
+  end
+
+  def material_cutout?(material_index, hit_u, hit_v)
+    alpha = material_opacity(material_index, hit_u, hit_v)
+    return true if alpha <= 0.001
+    texture_index = @scene.material_alpha_texture_index(material_index)
+    return false if texture_index < 0
+    alpha < @scene.material_alpha_cutoff(material_index)
+  end
+
+  def shadow_occluder?(material_index, hit_u, hit_v)
+    !material_cutout?(material_index, hit_u, hit_v)
+  end
+
+  def material_shading_normal(material_index, normal, hit_u, hit_v)
+    texture_index = @scene.material_normal_texture_index(material_index)
+    return normal if texture_index < 0
+    strength = @scene.material_bump_strength(material_index)
+    strength = 1.0 if strength <= 0.0
+    texel = @scene.texture(texture_index).sample(hit_u, hit_v)
+    nx = texel.x * 2.0 - 1.0
+    ny = texel.y * 2.0 - 1.0
+    nz = texel.z * 2.0 - 1.0
+    tangent = Vec3.new(0.0, 0.0, 0.0)
+    if normal.x > 0.5 || normal.x < -0.5
+      tangent = Vec3.new(0.0, 1.0, 0.0).cross(normal).normalize
+    else
+      tangent = Vec3.new(1.0, 0.0, 0.0).cross(normal).normalize
+    end
+    bitangent = normal.cross(tangent).normalize
+    perturbed = tangent.mul_scalar(nx * strength).add(bitangent.mul_scalar(ny * strength)).add(normal.mul_scalar(nz)).normalize
+    return normal if perturbed.length2 <= 0.0
+    perturbed
   end
 
   def shade_reflective(pos, normal, material_color, color, ray, material_index, depth)
@@ -508,9 +556,10 @@ class RayRenderer
     last = first + count
     while i < last
       @stats.record_intersection
-      t = objects[i].intersect(ray)
+      obj = objects[i]
+      t = obj.intersect(ray)
       if t > EPSILON
-        return true if t < max_t
+        return true if t < max_t && shadow_occluder?(obj.material_index, obj.last_hit_u, obj.last_hit_v)
       end
       i += 1
     end
@@ -522,9 +571,10 @@ class RayRenderer
     i = 0
     while i < objects.length
       @stats.record_intersection
-      t = objects[i].intersect(ray)
+      obj = objects[i]
+      t = obj.intersect(ray)
       if t > EPSILON
-        return true if t < max_t
+        return true if t < max_t && shadow_occluder?(obj.material_index, obj.last_hit_u, obj.last_hit_v)
       end
       i += 1
     end
@@ -564,9 +614,10 @@ class RayRenderer
     last = first + count
     while i < last
       @stats.record_intersection
-      t = objects[i].intersect(ray)
+      obj = objects[i]
+      t = obj.intersect(ray)
       if t > EPSILON
-        return true if t < max_t
+        return true if t < max_t && shadow_occluder?(obj.material_index, obj.last_hit_u, obj.last_hit_v)
       end
       i += 1
     end
@@ -643,6 +694,14 @@ class RayRenderer
   end
 
   def background_for(ray)
+    environment_index = @scene.environment_texture_index
+    if environment_index >= 0
+      dir = ray.dir.normalize
+      u = 0.5 + Math.atan2(dir.z, dir.x) / 6.283185307179586
+      y = clamp_scalar(dir.y, -1.0, 1.0)
+      v = Math.acos(y) / 3.141592653589793
+      return @scene.texture(environment_index).sample(u, v)
+    end
     return @scene.background if !@scene.sky_enabled
     t = (ray.dir.y + 1.0) * 0.5
     t = 0.0 if t < 0.0

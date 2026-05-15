@@ -16,10 +16,16 @@ class Scene
     @material_reflectivities = []
     @material_iors = []
     @material_emissions = []
+    @material_alphas = []
     @material_texture_indices = []
+    @material_alpha_texture_indices = []
+    @material_alpha_cutoffs = []
+    @material_normal_texture_indices = []
+    @material_bump_strengths = []
     @material_index_by_name = {}
     @textures = []
     @texture_index_by_name = {}
+    @environment_texture_index = -1
     @dependency_kinds = []
     @dependency_paths = []
     @warnings = []
@@ -38,7 +44,7 @@ class Scene
     @format_version = 1
   end
 
-  def add_material(name, r, g, b, kind, roughness, reflectivity = 0.0, ior = 1.5, emission = 0.0)
+  def add_material(name, r, g, b, kind, roughness, reflectivity = 0.0, ior = 1.5, emission = 0.0, alpha = 1.0)
     if @material_index_by_name.key?(name)
       raise "duplicate material: #{name}"
     end
@@ -52,7 +58,12 @@ class Scene
     @material_reflectivities << reflectivity.to_f
     @material_iors << ior.to_f
     @material_emissions << emission.to_f
+    @material_alphas << alpha.to_f
     @material_texture_indices << -1
+    @material_alpha_texture_indices << -1
+    @material_alpha_cutoffs << 0.5
+    @material_normal_texture_indices << -1
+    @material_bump_strengths << 0.0
   end
 
   def has_material?(name)
@@ -101,8 +112,28 @@ class Scene
     @material_emissions[index]
   end
 
+  def material_alpha(index)
+    @material_alphas[index]
+  end
+
   def material_texture_index(index)
     @material_texture_indices[index]
+  end
+
+  def material_alpha_texture_index(index)
+    @material_alpha_texture_indices[index]
+  end
+
+  def material_alpha_cutoff(index)
+    @material_alpha_cutoffs[index]
+  end
+
+  def material_normal_texture_index(index)
+    @material_normal_texture_indices[index]
+  end
+
+  def material_bump_strength(index)
+    @material_bump_strengths[index]
   end
 
   def material_color(index)
@@ -177,8 +208,11 @@ class Scene
     i = 0
     while i < @material_texture_indices.length
       return true if @material_texture_indices[i] == index
+      return true if @material_alpha_texture_indices[i] == index
+      return true if @material_normal_texture_indices[i] == index
       i += 1
     end
+    return true if @environment_texture_index == index
     false
   end
 
@@ -210,6 +244,40 @@ class Scene
     texture = texture_index(texture_name)
     raise "texture not found: #{texture_name}" if texture < 0
     @material_texture_indices[material] = texture
+  end
+
+  def set_material_alpha(material_name, alpha)
+    material = material_index(material_name)
+    raise "material not found: #{material_name}" if material < 0
+    @material_alphas[material] = alpha.to_f
+  end
+
+  def set_material_alpha_texture(material_name, texture_name, cutoff)
+    material = material_index(material_name)
+    raise "material not found: #{material_name}" if material < 0
+    texture = texture_index(texture_name)
+    raise "texture not found: #{texture_name}" if texture < 0
+    @material_alpha_texture_indices[material] = texture
+    @material_alpha_cutoffs[material] = cutoff.to_f
+  end
+
+  def set_material_normal_texture(material_name, texture_name, strength)
+    material = material_index(material_name)
+    raise "material not found: #{material_name}" if material < 0
+    texture = texture_index(texture_name)
+    raise "texture not found: #{texture_name}" if texture < 0
+    @material_normal_texture_indices[material] = texture
+    @material_bump_strengths[material] = strength.to_f
+  end
+
+  def set_environment_texture(texture_name)
+    texture = texture_index(texture_name)
+    raise "texture not found: #{texture_name}" if texture < 0
+    @environment_texture_index = texture
+  end
+
+  def environment_texture_index
+    @environment_texture_index
   end
 
   def add_sphere(sphere)
