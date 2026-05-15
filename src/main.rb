@@ -30,11 +30,11 @@ class Main
     end
 
     if args.command == "schema"
-      return run_schema
+      return ManifestWorkflow.run(args)
     end
 
     if args.command == "examples"
-      return run_examples
+      return ManifestWorkflow.run(args)
     end
 
     if args.command == "validate" || args.command == "lint" || args.command == "inspect"
@@ -52,31 +52,31 @@ class Main
     end
 
     if args.command == "manifest"
-      return run_manifest_inspect(args.scene_file.to_s)
+      return ManifestWorkflow.run(args)
     end
 
     if args.command == "explain-scene"
-      return run_explain_scene(args.scene_file.to_s, args.strict_scene)
+      return ManifestWorkflow.run(args)
     end
 
     if args.command == "package"
-      return run_package(args.scene_file.to_s, args.output.to_s, args.strict_scene, args.verify_package, args.lockfile.to_s)
+      return PackageWorkflow.run(args)
     end
 
     if args.command == "verify-package"
-      return run_verify_package(args.scene_file.to_s, args.strict_scene)
+      return PackageWorkflow.run(args)
     end
 
     if args.command == "stitch"
-      return run_stitch(args.scene_file.to_s, args.output.to_s, args.tiles_x, args.tiles_y, args.output_format.to_s)
+      return TileWorkflow.run(args)
     end
 
     if args.command == "render-tiles"
-      return run_render_tiles(args)
+      return TileWorkflow.run(args)
     end
 
     if args.command == "animate"
-      return run_animate(args)
+      return AnimationWorkflow.run(args)
     end
 
     if args.is_render || args.is_bench
@@ -1086,16 +1086,38 @@ class Main
 
   def self.post_process_image(image, accumulate_path, denoise)
     processed = image
+    accumulated_frames = 1
     if !accumulate_path.empty? && File.exist?(accumulate_path)
       previous = PPMReader.read(accumulate_path)
-      processed = ImageFilters.average(processed, previous)
+      old_frames = progressive_frame_count(accumulate_path)
+      processed = ImageFilters.weighted_average(processed, previous, 1.0, old_frames.to_f)
+      accumulated_frames = old_frames + 1
     end
     processed = ImageFilters.box_blur(processed) if denoise == "box"
     if !accumulate_path.empty?
       ensure_parent_dir(accumulate_path)
       PPMWriter.write(processed, accumulate_path, "p3")
+      write_progressive_manifest(accumulate_path + ".manifest.txt", accumulate_path, accumulated_frames)
     end
     processed
+  end
+
+  def self.progressive_frame_count(accumulate_path)
+    manifest = accumulate_path + ".manifest.txt"
+    return 1 if !File.exist?(manifest)
+    values = read_key_values(manifest)
+    count = values["accumulated_frames"].to_i
+    count <= 0 ? 1 : count
+  end
+
+  def self.write_progressive_manifest(path, image_path, frames)
+    lines = []
+    lines << "sp3d_version=#{Sp3d::VERSION}"
+    lines << "build_info=#{Sp3d::BUILD_INFO}"
+    lines << "image=#{image_path}"
+    lines << "image_checksum=#{file_checksum(image_path)}"
+    lines << "accumulated_frames=#{frames}"
+    File.write(path, lines.join("\n") + "\n")
   end
 
   def self.run_manifest_inspect(path)
@@ -1141,8 +1163,9 @@ class Main
     lines << "sky top_r top_g top_b bottom_r bottom_g bottom_b"
     lines << "environment_ppm relative_ppm_path scale"
     lines << "material name r g b kind roughness [reflectivity] [ior] [emission]"
-    lines << "texture_checker name r1 g1 b1 r2 g2 b2 scale"
-    lines << "texture_ppm name relative_ppm_path scale"
+    lines << "texture_checker name r1 g1 b1 r2 g2 b2 scale [filter wrap]"
+    lines << "texture_ppm name relative_ppm_path scale [filter wrap]"
+    lines << "texture_sampling texture_name filter wrap"
     lines << "material_texture material_name texture_name"
     lines << "material_alpha material_name alpha"
     lines << "material_alpha_texture material_name texture_name cutoff"

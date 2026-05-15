@@ -14,7 +14,7 @@ endif
 COMPARE = ruby test/compare_ppm.rb
 CHECK_TOLERANCE = 0
 
-.PHONY: bundle native spinel-compile-check run test-cruby test-spinel test-spinel-p6 compare-spheres validate-scenes test-suite full-check clean check-vendor check release bench-suite
+.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-spinel test-spinel-p6 compare-spheres validate-scenes test-suite full-check clean check-vendor check release bench-suite
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -35,6 +35,9 @@ native: bundle check-vendor
 
 spinel-compile-check: bundle check-vendor
 	$(VENDOR) -c $(BUNDLE)
+
+spinel-compat:
+	SPINEL_BIN="$(VENDOR)" script/check_spinel_compat
 
 run:
 	mkdir -p out

@@ -16,7 +16,6 @@ jobs:
 
   spinel:
     runs-on: ubuntu-latest
-    continue-on-error: true
     steps:
       - uses: actions/checkout@v4
       - uses: ruby/setup-ruby@v1
@@ -24,4 +23,5 @@ jobs:
           ruby-version: "3.3"
       - run: git clone --depth 1 https://github.com/matz/spinel ../spinel
       - run: make -C ../spinel
+      - run: SPINEL_BIN=../spinel/spinel make spinel-compat
       - run: SPINEL_BIN=../spinel/spinel make full-check

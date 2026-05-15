@@ -1,0 +1,25 @@
+#!/bin/sh
+set -eu
+
+ruby build/bundle.rb > build/sp3d_all.rb
+
+if [ -n "${SPINEL_BIN:-}" ]; then
+  SPINEL="$SPINEL_BIN"
+elif [ -x "../spinel/spinel" ]; then
+  SPINEL="../spinel/spinel"
+elif [ -x "vendor/spinel/spinel" ]; then
+  SPINEL="vendor/spinel/spinel"
+elif command -v spinel >/dev/null 2>&1; then
+  SPINEL="$(command -v spinel)"
+else
+  echo "Spinel binary not found. Set SPINEL_BIN or prepare ../spinel." >&2
+  exit 2
+fi
+
+"$SPINEL" -c build/sp3d_all.rb
+"$SPINEL" build/sp3d_all.rb -o sp3d
+./sp3d schema >/dev/null
+./sp3d examples >/dev/null
+./sp3d validate scenes/spheres.sp3d
+./sp3d render scenes/spheres.sp3d -o out/spinel_compat.ppm -w 16 -h 16 --samples 1 --manifest out/spinel_compat.manifest.txt
+./sp3d manifest out/spinel_compat.manifest.txt >/dev/null
