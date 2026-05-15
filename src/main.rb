@@ -586,7 +586,7 @@ class Main
     i = 0
     while i < scene.texture_count
       texture = scene.texture(i)
-      puts "texture_" + i.to_s + "=" + texture.name.to_s + ",kind=" + texture.kind.to_s + ",size=" + texture.width.to_s + "x" + texture.height.to_s + ",filter=" + texture.filter.to_s + ",wrap=" + texture.wrap.to_s
+      puts "texture_" + i.to_s + "=" + texture.name + ",kind=" + texture.kind.to_s + ",size=" + texture.width.to_s + "x" + texture.height.to_s + ",filter=" + texture.filter + ",wrap=" + texture.wrap
       i += 1
     end
     i = 0
