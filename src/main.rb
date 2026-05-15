@@ -1102,6 +1102,24 @@ class Main
   end
 
   def self.run_schema
+    lines = schema_lines
+    if json_output_requested?
+      commands = []
+      i = 0
+      while i < lines.length
+        line = lines[i]
+        name = line.split(" ")[0]
+        commands << { "name" => name, "syntax" => line }
+        i += 1
+      end
+      puts json_value({ "format_version" => 1, "commands" => commands })
+      return EXIT_SUCCESS
+    end
+    puts lines.join("\n")
+    EXIT_SUCCESS
+  end
+
+  def self.schema_lines
     lines = []
     lines << "format_version 1"
     lines << "camera px py pz tx ty tz fov [aperture focus_distance]"
@@ -1127,8 +1145,8 @@ class Main
     lines << "preset studio"
     lines << "preset sky_day"
     lines << "mesh_obj relative_obj_path fallback_material_name scale tx ty tz"
-    puts lines.join("\n")
-    EXIT_SUCCESS
+    lines << "mesh_obj_transform relative_obj_path fallback_material_name sx sy sz rx ry rz tx ty tz"
+    lines
   end
 
   def self.file_nonempty?(path)
@@ -1186,50 +1204,71 @@ class Main
     items << ["sp3d_version", Sp3d::VERSION]
     items << ["build_info", Sp3d::BUILD_INFO]
     items << ["runtime", spinel_runtime? ? "spinel" : "ruby"]
-    if File.exist?("../spinel/spinel")
+    parent_found = File.exist?("../spinel/spinel")
+    items << ["spinel_parent_found", parent_found]
+    if parent_found
       items << ["spinel_parent", "../spinel/spinel"]
       found = true
     else
       items << ["spinel_parent", "missing"]
     end
-    if File.exist?("vendor/spinel/spinel")
+    vendor_found = File.exist?("vendor/spinel/spinel")
+    items << ["spinel_vendor_found", vendor_found]
+    if vendor_found
       items << ["spinel_vendor", "vendor/spinel/spinel"]
       found = true
     else
       items << ["spinel_vendor", "missing"]
     end
     path_spinel = find_path_spinel
+    items << ["spinel_path_found", !path_spinel.empty?]
     if path_spinel.empty?
       items << ["spinel_path", "missing"]
     else
       items << ["spinel_path", path_spinel]
       found = true
     end
-    items << ["bundle", File.exist?("build/sp3d_all.rb") ? "found" : "missing"]
-    items << ["release_binary", File.exist?("dist/sp3d") ? "found" : "missing"]
-    items << ["release_bundle", File.exist?("dist/sp3d_all.rb") ? "found" : "missing"]
-    items << ["release_checksums", File.exist?("dist/SHA256SUMS") ? "found" : "missing"]
-    items << ["golden_manifest", File.exist?("test/golden_manifest.txt") ? "found" : "missing"]
-    items << ["spinel_golden_manifest", File.exist?("test/spinel_golden_manifest.txt") ? "found" : "missing"]
+    bundle_found = File.exist?("build/sp3d_all.rb")
+    release_binary_found = File.exist?("dist/sp3d")
+    release_bundle_found = File.exist?("dist/sp3d_all.rb")
+    release_checksums_found = File.exist?("dist/SHA256SUMS")
+    golden_manifest_found = File.exist?("test/golden_manifest.txt")
+    spinel_golden_manifest_found = File.exist?("test/spinel_golden_manifest.txt")
+    items << ["bundle", bundle_found ? "found" : "missing"]
+    items << ["bundle_found", bundle_found]
+    items << ["release_binary", release_binary_found ? "found" : "missing"]
+    items << ["release_binary_found", release_binary_found]
+    items << ["release_bundle", release_bundle_found ? "found" : "missing"]
+    items << ["release_bundle_found", release_bundle_found]
+    items << ["release_checksums", release_checksums_found ? "found" : "missing"]
+    items << ["release_checksums_found", release_checksums_found]
+    items << ["golden_manifest", golden_manifest_found ? "found" : "missing"]
+    items << ["golden_manifest_found", golden_manifest_found]
+    items << ["spinel_golden_manifest", spinel_golden_manifest_found ? "found" : "missing"]
+    items << ["spinel_golden_manifest_found", spinel_golden_manifest_found]
     items << ["accel_default", "auto"]
     items << ["accel_auto", spinel_runtime? ? "none" : "bvh"]
     items << ["accel_bvh", spinel_runtime? ? "disabled" : "available"]
     items << ["p6_output", "enabled"]
+    items << ["p6_output_enabled", true]
     items << ["result", found ? "ok" : "missing_spinel"]
+    items << ["ok", found]
     [items, found]
   end
 
   def self.run_capabilities
     items = []
     items << ["runtime", spinel_runtime? ? "spinel" : "ruby"]
-    items << ["commands", "render,render-tiles,animate,validate,lint,inspect,explain-scene,package,verify-package,manifest,stitch,bench,doctor,capabilities,schema,examples,version"]
-    items << ["output_formats", "p3,p6"]
+    items << ["commands", ["render", "render-tiles", "animate", "validate", "lint", "inspect", "explain-scene", "package", "verify-package", "manifest", "stitch", "bench", "doctor", "capabilities", "schema", "examples", "version"]]
+    items << ["output_formats", ["p3", "p6"]]
     items << ["accel_default", "auto"]
     items << ["accel_auto", spinel_runtime? ? "none" : "bvh"]
     items << ["accel_bvh", spinel_runtime? ? "disabled" : "available"]
-    items << ["denoise", "none,box"]
-    items << ["samplers", "random,stratified"]
-    items << ["tone_maps", "linear,reinhard,aces"]
+    items << ["accel_bvh_available", !spinel_runtime?]
+    items << ["denoise", ["none", "box"]]
+    items << ["samplers", ["random", "stratified"]]
+    items << ["tone_maps", ["linear", "reinhard", "aces"]]
+    items << ["schema_json", true]
     if json_output_requested?
       print_json_pairs(items)
     else
@@ -1250,19 +1289,57 @@ class Main
   def self.print_pairs(items)
     i = 0
     while i < items.length
-      puts "#{items[i][0]}=#{items[i][1]}"
+      puts "#{items[i][0]}=#{pair_text(items[i][1])}"
       i += 1
     end
   end
 
   def self.print_json_pairs(items)
-    parts = []
+    puts json_value(pairs_to_hash(items))
+  end
+
+  def self.pairs_to_hash(items)
+    values = {}
     i = 0
     while i < items.length
-      parts << "\"" + json_escape(items[i][0]) + "\":\"" + json_escape(items[i][1]) + "\""
+      values[items[i][0]] = items[i][1]
       i += 1
     end
-    puts "{" + parts.join(",") + "}"
+    values
+  end
+
+  def self.pair_text(value)
+    if value.is_a?(Array)
+      return value.join(",")
+    end
+    value.to_s
+  end
+
+  def self.json_value(value)
+    if value.nil?
+      return "null"
+    elsif value == true
+      return "true"
+    elsif value == false
+      return "false"
+    elsif value.is_a?(Integer) || value.is_a?(Float)
+      return value.to_s
+    elsif value.is_a?(Array)
+      parts = []
+      i = 0
+      while i < value.length
+        parts << json_value(value[i])
+        i += 1
+      end
+      return "[" + parts.join(",") + "]"
+    elsif value.is_a?(Hash)
+      parts = []
+      value.each do |key, nested|
+        parts << "\"" + json_escape(key) + "\":" + json_value(nested)
+      end
+      return "{" + parts.join(",") + "}"
+    end
+    "\"" + json_escape(value) + "\""
   end
 
   def self.json_escape(value)

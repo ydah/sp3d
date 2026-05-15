@@ -342,8 +342,8 @@ class ArgParser
         --warmup N           warmup runs (default: 1)
         --max-regression N   accepted regression percentage for suite tooling
       sp3d doctor [--json]
-      sp3d capabilities
-      sp3d schema
+      sp3d capabilities [--json]
+      sp3d schema [--json]
       sp3d examples
       sp3d version
     USAGE
