@@ -14,7 +14,7 @@ endif
 COMPARE = ruby test/compare_ppm.rb
 CHECK_TOLERANCE = 0
 
-.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-spinel test-spinel-p6 compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci full-check clean check-vendor check release bench-suite
+.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-spinel test-spinel-p6 test-spinel-cli compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci full-check clean check-vendor check release bench-suite
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -31,10 +31,10 @@ bundle:
 	ruby build/bundle.rb > $(BUNDLE)
 
 native: bundle check-vendor
-	$(VENDOR) $(BUNDLE) -o sp3d
+	script/spinel_no_warnings $(VENDOR) $(BUNDLE) -o sp3d
 
 spinel-compile-check: bundle check-vendor
-	$(VENDOR) -c $(BUNDLE)
+	script/spinel_no_warnings $(VENDOR) -c $(BUNDLE)
 
 spinel-compat:
 	SPINEL_BIN="$(VENDOR)" script/check_spinel_compat
@@ -58,6 +58,19 @@ test-spinel-p6: native
 	ruby $(BUNDLE) render scenes/spheres.sp3d -o out/cruby.p6.ppm --format p6
 	./sp3d render scenes/spheres.sp3d -o out/spinel.p6.ppm --format p6
 	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/cruby.p6.ppm out/spinel.p6.ppm
+
+test-spinel-cli: native
+	mkdir -p out/spinel_cli
+	printf '%s\n' 'disable=unused_material' > out/spinel_cli/lint_rules.txt
+	./sp3d lint scenes/advanced.sp3d --lint-rules out/spinel_cli/lint_rules.txt > out/spinel_cli/lint.txt
+	ruby $(BUNDLE) render-tiles scenes/spheres.sp3d -o out/cruby.tiles.ppm -w 18 -h 10 --samples 1 --tile-size 8 --manifest out/cruby.tiles.manifest.txt
+	./sp3d render-tiles scenes/spheres.sp3d -o out/spinel.tiles.ppm -w 18 -h 10 --samples 1 --tile-size 8 --manifest out/spinel.tiles.manifest.txt
+	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/cruby.tiles.ppm out/spinel.tiles.ppm
+	./sp3d manifest out/spinel.tiles.manifest.txt > out/spinel_cli/tiles_manifest.txt
+	./sp3d package scenes/advanced.sp3d -o out/spinel_cli/package --verify
+	./sp3d verify-package out/spinel_cli/package
+	./sp3d animate scenes/spheres.sp3d --frames 2 --frame-template out/spinel_cli/anim_%f.ppm -w 8 -h 8 --samples 1 --manifest out/spinel_cli/anim.manifest.txt --resume
+	./sp3d manifest out/spinel_cli/anim.manifest.txt > out/spinel_cli/anim_manifest.txt
 
 compare-spheres:
 	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/cruby.ppm out/spinel.ppm
@@ -92,7 +105,9 @@ full-check:
 	$(MAKE) validate-scenes
 	$(MAKE) test-spinel
 	$(MAKE) test-spinel-p6
+	$(MAKE) test-spinel-cli
 	$(MAKE) compare-spheres
+	$(MAKE) spinel-golden
 
 check:
 	script/check

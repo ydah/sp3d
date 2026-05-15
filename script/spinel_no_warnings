@@ -1,0 +1,23 @@
+#!/bin/sh
+set -eu
+
+if [ "$#" -lt 1 ]; then
+  echo "usage: script/spinel_no_warnings COMMAND [ARG...]" >&2
+  exit 2
+fi
+
+tmp="${TMPDIR:-/tmp}/sp3d_spinel_no_warnings.$$"
+trap 'rm -f "$tmp"' EXIT HUP INT TERM
+
+status=0
+"$@" >"$tmp" 2>&1 || status=$?
+cat "$tmp"
+
+if [ "$status" -ne 0 ]; then
+  exit "$status"
+fi
+
+if grep -i 'warning:' "$tmp" >/dev/null 2>&1; then
+  echo "Spinel emitted warnings; treating warnings as errors." >&2
+  exit 1
+fi
