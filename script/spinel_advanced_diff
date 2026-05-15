@@ -6,6 +6,7 @@ SP3D_BIN="${SP3D_BIN:-./sp3d}"
 CRUBY_BUNDLE="${CRUBY_BUNDLE:-build/sp3d_all.rb}"
 TOLERANCE="${SPINEL_ADVANCED_TOLERANCE:-32}"
 MAX_MISMATCH="${SPINEL_ADVANCED_MAX_MISMATCH:-0}"
+MANIFEST="$OUT_DIR/MANIFEST.txt"
 
 mkdir -p "$OUT_DIR"
 
@@ -33,11 +34,40 @@ ruby "$CRUBY_BUNDLE" render scenes/advanced.sp3d \
   --diffuse-bounces 1 \
   --seed 42
 
+set +e
 ruby test/compare_ppm.rb \
   --tolerance "$TOLERANCE" \
   --max-mismatch "$MAX_MISMATCH" \
   "$OUT_DIR/cruby.ppm" \
   "$OUT_DIR/spinel.ppm" > "$OUT_DIR/compare.txt"
+COMPARE_STATUS="$?"
+set -e
+
+CRUBY_VERSION="$(ruby "$CRUBY_BUNDLE" version 2>/dev/null || echo unknown)"
+SPINEL_VERSION="$("$SP3D_BIN" version 2>/dev/null || echo unknown)"
 
 cat "$OUT_DIR/compare.txt"
+{
+  echo "scene=scenes/advanced.sp3d"
+  echo "cruby_bundle=$CRUBY_BUNDLE"
+  echo "sp3d_bin=$SP3D_BIN"
+  echo "cruby_version=$CRUBY_VERSION"
+  echo "spinel_version=$SPINEL_VERSION"
+  echo "width=16"
+  echo "height=16"
+  echo "samples=4"
+  echo "max_depth=4"
+  echo "shadow_samples=4"
+  echo "tone_map=reinhard"
+  echo "adaptive_threshold=0.01"
+  echo "sampler=stratified"
+  echo "diffuse_bounces=1"
+  echo "seed=42"
+  echo "tolerance=$TOLERANCE"
+  echo "max_mismatch=$MAX_MISMATCH"
+  echo "compare_status=$COMPARE_STATUS"
+} > "$MANIFEST"
 echo "advanced_diff_dir=$OUT_DIR"
+echo "advanced_diff_manifest=$MANIFEST"
+
+exit "$COMPARE_STATUS"

@@ -19,6 +19,26 @@ if [ ! -f "$DIST_DIR/SHA256SUMS" ]; then
   exit 2
 fi
 
+if [ ! -f "$DIST_DIR/BUILD_INFO" ]; then
+  echo "missing build info: $DIST_DIR/BUILD_INFO" >&2
+  exit 2
+fi
+
+if [ ! -f "$DIST_DIR/MANIFEST.txt" ]; then
+  echo "missing manifest: $DIST_DIR/MANIFEST.txt" >&2
+  exit 2
+fi
+
+if ! grep -q 'runtime=spinel' "$DIST_DIR/BUILD_INFO"; then
+  echo "release BUILD_INFO does not declare runtime=spinel" >&2
+  exit 2
+fi
+
+if ! grep -q '^spinel_version=' "$DIST_DIR/MANIFEST.txt"; then
+  echo "release manifest missing spinel_version" >&2
+  exit 2
+fi
+
 (
   cd "$DIST_DIR"
   if command -v shasum >/dev/null 2>&1; then
