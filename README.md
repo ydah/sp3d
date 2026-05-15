@@ -31,7 +31,7 @@ SPINEL_BIN=../spinel/spinel make release
 - external glTF/GLB to OBJ/MTL import helper for triangle meshes, node transforms, and base color textures
 - checker and bilinear P3/P6 PPM textures with PNG/JPEG import helper
 - environment maps, alpha cutouts, normal/bump maps, and animation camera paths
-- sphere and triangle BVH acceleration
+- optional triangle BVH acceleration with `--accel bvh`; Spinel-compatible default rendering uses direct traversal
 - point, directional, and rectangular area lights
 - exposure, gamma, Reinhard/ACES tone mapping, deterministic seed, stratified sampling, diffuse bounces, strict accumulation resume, box denoise, progress output, and adaptive sampling
 - scene `lint` and `inspect` with optional lint rule suppression
@@ -45,6 +45,7 @@ SPINEL_BIN=../spinel/spinel make release
 ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 1
 ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 8 --denoise box --accumulate out/spheres.accum.ppm --accumulate-strict
 ruby build/sp3d_all.rb render scenes/reflections.sp3d -o out/reflections.ppm -w 800 -h 600 --samples 1 --max-depth 2 --shadow-samples 4
+ruby build/sp3d_all.rb render scenes/mesh.sp3d -o out/mesh_bvh.ppm -w 320 -h 240 --samples 1 --accel bvh --stats
 ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced.ppm -w 800 -h 600 --samples 8 --max-depth 4 --shadow-samples 8 --tone-map reinhard --adaptive-threshold 0.01 --sampler stratified --diffuse-bounces 1 --progress --manifest out/advanced.manifest.txt --seed 42
 ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced_tile.ppm -w 800 -h 600 --tile-size 256 --tile-x 1 --tile-y 0
 ruby build/sp3d_all.rb render-tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm -w 800 -h 600 --tile-size 256 --jobs 4 --resume --manifest out/advanced_tiles.manifest.txt
@@ -69,6 +70,7 @@ Release build:
 ```bash
 make release
 SPINEL_BIN=../spinel/spinel script/release 0.1.0
+make release-check
 ```
 
 ## Diff compare utility
@@ -212,11 +214,15 @@ make test-suite
 make golden-check
 make golden-update
 make spinel-golden
+make spinel-advanced-diff
 make ci
 make full-check
 make check
 make release
+make release-check
 make bench-suite
+make bench-baseline
+make bench-check
 make spinel-compat
 ```
 
@@ -226,6 +232,8 @@ Utility scripts:
 script/render_tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm --tile-size 256 --jobs 4 --resume --manifest out/advanced_tiles.manifest.txt --tone-map reinhard --sampler stratified --seed 42
 script/bench_suite --output out/bench.tsv
 script/bench_suite --baseline out/bench_baseline.tsv --output out/bench_current.tsv --max-regression 10
+script/spinel_advanced_diff
+script/release_check
 script/import_gltf assets/model.glb assets/model.obj
 script/import_texture assets/source.png assets/textures/source.ppm
 script/convert_ppm out/spheres.ppm out/spheres.png
@@ -239,7 +247,9 @@ script/preview out/advanced.manifest.txt out/preview.html
 
 Lint rule files support `disable=unused_material`, `disable=unused_texture`, `disable=no_lights`, `disable=unsupported_format_version`, `disable=unknown_obj_command`, `disable=unknown_mtl_command`, and `disable=parser_warning`.
 
-`script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` or run `make spinel-golden` to run the same golden workflow against a Spinel-built binary. The GitHub Actions workflow runs CRuby checks on push/PR and exposes a manual Spinel parity job.
+`script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` or run `make spinel-golden` to run the Spinel-safe subset in `test/spinel_golden_manifest.txt` against a Spinel-built binary. `make spinel-advanced-diff` renders `scenes/advanced.sp3d` with CRuby and Spinel and writes the comparison report to `out/spinel_advanced_diff/compare.txt`; tune it with `SPINEL_ADVANCED_TOLERANCE` and `SPINEL_ADVANCED_MAX_MISMATCH`. The GitHub Actions workflow runs CRuby checks on push/PR and exposes a manual Spinel parity job.
+
+`script/bench_suite --output out/bench.tsv` records local benchmark results. Copy or generate a project-specific baseline at `out/bench_baseline.tsv`, or use `BENCH_BASELINE=path/to/baseline.tsv make bench-check`. `bench/baseline.example.tsv` documents the TSV shape; its placeholder values are not intended as a performance gate. Set `BENCH_MAX_REGRESSION` to adjust the allowed percentage regression.
 
 Animation camera path files use one camera per line:
 
