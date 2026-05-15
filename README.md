@@ -25,7 +25,8 @@
 ```bash
 ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 1
 ruby build/sp3d_all.rb render scenes/reflections.sp3d -o out/reflections.ppm -w 800 -h 600 --samples 1 --max-depth 2 --shadow-samples 4
-ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced.ppm -w 800 -h 600 --samples 8 --max-depth 4 --shadow-samples 8 --tone-map reinhard --adaptive-threshold 0.01 --sampler stratified --diffuse-bounces 1 --progress --seed 42
+ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced.ppm -w 800 -h 600 --samples 8 --max-depth 4 --shadow-samples 8 --tone-map reinhard --adaptive-threshold 0.01 --sampler stratified --diffuse-bounces 1 --progress --manifest out/advanced.manifest.txt --seed 42
+ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced_tile.ppm -w 800 -h 600 --tile-size 256 --tile-x 1 --tile-y 0
 ruby build/sp3d_all.rb validate scenes/spheres.sp3d
 ruby build/sp3d_all.rb lint scenes/advanced.sp3d
 ruby build/sp3d_all.rb inspect scenes/advanced.sp3d
@@ -153,6 +154,7 @@ SPINEL_BIN=../spinel/spinel make full-check
 ```bash
 ruby test/compare_ppm.rb --tolerance 0 out/cruby.ppm out/spinel.ppm
 ruby test/run_tests.rb
+ruby test/update_fixtures.rb
 ```
 
 Make targets:

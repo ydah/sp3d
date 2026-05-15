@@ -4,6 +4,7 @@ BIN = "ruby build/sp3d_all.rb"
 SCENES = ["scenes/spheres.sp3d", "scenes/room.sp3d", "scenes/triangles.sp3d", "scenes/reflections.sp3d", "scenes/mesh.sp3d", "scenes/advanced.sp3d"]
 OUT = "/tmp/sp3d_out"
 FIXTURE = "test/fixtures/spheres_16x16.ppm"
+ADVANCED_FIXTURE = "test/fixtures/advanced_16x16.ppm"
 
 def run(cmd)
   status = system(cmd)
@@ -58,6 +59,17 @@ def unit_smoke
   run("#{BIN} render scenes/advanced.sp3d -o #{advanced} -w 16 -h 16 --samples 4 --max-depth 4 --shadow-samples 4 --tone-map reinhard --adaptive-threshold 0.01 --sampler stratified --diffuse-bounces 1 --seed 42")
   advanced_data = File.read(advanced)
   raise "empty advanced output" if advanced_data.empty?
+  if File.exist?(ADVANCED_FIXTURE)
+    run("ruby test/compare_ppm.rb --tolerance 0 #{ADVANCED_FIXTURE} #{advanced}")
+  end
+
+  tile = "#{OUT}/tile.ppm"
+  manifest = "#{OUT}/tile.manifest.txt"
+  run("#{BIN} render scenes/spheres.sp3d -o #{tile} -w 16 -h 16 --samples 1 --tile-size 8 --tile-x 1 --tile-y 0 --manifest #{manifest}")
+  tile_data = File.read(tile)
+  raise "empty tile output" if tile_data.empty?
+  manifest_data = File.read(manifest)
+  raise "empty manifest output" if manifest_data.empty?
 end
 
 def bench_smoke

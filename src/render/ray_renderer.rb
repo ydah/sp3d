@@ -8,11 +8,23 @@ class RayRenderer
     scene, width, height, samples, max_depth, mode, _stats_enabled = false,
     shadow_samples = 1, exposure = 1.0, gamma = 2.2, tone_map = "linear",
     seed = 1_234_567_890, adaptive_threshold = 0.0, progress = false,
-    sampler = "random", diffuse_bounces = 0
+    sampler = "random", diffuse_bounces = 0, tile_size = 0, tile_x = 0, tile_y = 0
   )
     @scene = scene
     @width = width.to_i
     @height = height.to_i
+    @output_width = @width
+    @output_height = @height
+    @tile_origin_x = 0
+    @tile_origin_y = 0
+    if tile_size.to_i > 0
+      @tile_origin_x = tile_x.to_i * tile_size.to_i
+      @tile_origin_y = tile_y.to_i * tile_size.to_i
+      @output_width = tile_size.to_i
+      @output_height = tile_size.to_i
+      @output_width = @width - @tile_origin_x if @tile_origin_x + @output_width > @width
+      @output_height = @height - @tile_origin_y if @tile_origin_y + @output_height > @height
+    end
     @samples = samples.to_i
     @max_depth = max_depth.to_i
     if @max_depth < 1
@@ -47,11 +59,11 @@ class RayRenderer
       raise "unsupported render mode: #{@mode}"
     end
 
-    buffer = ImageBuffer.new(@width, @height)
+    buffer = ImageBuffer.new(@output_width, @output_height)
     y = 0
-    while y < @height
+    while y < @output_height
       x = 0
-      while x < @width
+      while x < @output_width
         color = Vec3.new(0.0, 0.0, 0.0)
         sample_count = 0
         min_lum = NO_HIT_T
@@ -68,7 +80,9 @@ class RayRenderer
             lens_v = next_random
           end
 
-          ray = @camera.generate_ray_sample(x + u, y + v, @width, @height, lens_u, lens_v)
+          full_x = @tile_origin_x + x
+          full_y = @tile_origin_y + y
+          ray = @camera.generate_ray_sample(full_x + u, full_y + v, @width, @height, lens_u, lens_v)
           sample_color = trace_ray(ray, 0)
           @stats.record_sample
           color = color.add(sample_color)
@@ -706,11 +720,11 @@ class RayRenderer
 
   def report_progress(done_rows)
     return if !@progress
-    step = @height / 10
+    step = @output_height / 10
     step = 1 if step < 1
-    if done_rows == @height || done_rows % step == 0
-      percent = (done_rows * 100) / @height
-      puts "progress=#{percent}% rows=#{done_rows}/#{@height}"
+    if done_rows == @output_height || done_rows % step == 0
+      percent = (done_rows * 100) / @output_height
+      puts "progress=#{percent}% rows=#{done_rows}/#{@output_height}"
     end
   end
 end

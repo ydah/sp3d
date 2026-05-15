@@ -76,6 +76,16 @@ class Main
       sampler = "random" if sampler.empty?
       diffuse_bounces = args.diffuse_bounces
       diffuse_bounces = 0 if diffuse_bounces < 0
+      manifest = args.manifest.to_s
+      tile_size = args.tile_size
+      tile_x = args.tile_x
+      tile_y = args.tile_y
+      if tile_size > 0
+        if tile_x * tile_size >= width || tile_y * tile_size >= height
+          puts "tile is outside image"
+          return EXIT_ARGUMENT_ERROR
+        end
+      end
       bench_runs = args.bench_runs
       bench_runs = 5 if bench_runs <= 0
       bench_warmups = args.bench_warmups
@@ -120,7 +130,10 @@ class Main
         adaptive_threshold,
         progress,
         sampler,
-        diffuse_bounces
+        diffuse_bounces,
+        tile_size,
+        tile_x,
+        tile_y
       )
 
       image = renderer.render
@@ -130,6 +143,33 @@ class Main
           puts("failed to write output: #{output}")
           return EXIT_OUTPUT_ERROR
         end
+      end
+
+      if !manifest.empty?
+        ensure_parent_dir(manifest)
+        write_manifest(
+          manifest,
+          scene_file.to_s,
+          output,
+          width,
+          height,
+          samples,
+          max_depth,
+          mode,
+          output_format,
+          shadow_samples,
+          exposure,
+          gamma,
+          tone_map,
+          seed,
+          adaptive_threshold,
+          sampler,
+          diffuse_bounces,
+          tile_size,
+          tile_x,
+          tile_y,
+          renderer
+        )
       end
 
       print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples, exposure, gamma, tone_map, adaptive_threshold, sampler, diffuse_bounces) if stats
@@ -458,6 +498,37 @@ class Main
     return "" if idx.nil? || idx < 0
     return "/" if idx == 0
     path[0, idx]
+  end
+
+  def self.write_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y, renderer)
+    stats = renderer.stats
+    lines = []
+    lines << "sp3d_version=#{Sp3d::VERSION}"
+    lines << "scene=#{scene_file}"
+    lines << "output=#{output}"
+    lines << "format=#{output_format}"
+    lines << "size=#{width}x#{height}"
+    lines << "samples=#{samples}"
+    lines << "max_depth=#{max_depth}"
+    lines << "mode=#{mode}"
+    lines << "shadow_samples=#{shadow_samples}"
+    lines << "exposure=#{format_float(exposure)}"
+    lines << "gamma=#{format_float(gamma)}"
+    lines << "tone_map=#{tone_map}"
+    lines << "seed=#{seed}"
+    lines << "adaptive_threshold=#{format_float(adaptive_threshold)}"
+    lines << "sampler=#{sampler}"
+    lines << "diffuse_bounces=#{diffuse_bounces}"
+    lines << "tile_size=#{tile_size}"
+    lines << "tile_x=#{tile_x}"
+    lines << "tile_y=#{tile_y}"
+    lines << "elapsed=#{format_float(stats.elapsed)}"
+    lines << "rays=#{stats.rays}"
+    lines << "shadow_rays=#{stats.shadow_rays}"
+    lines << "intersections=#{stats.intersections}"
+    lines << "hits=#{stats.hit_count}"
+    lines << "pixels=#{stats.pixels}"
+    File.write(path, lines.join("\n") + "\n")
   end
 
 end
