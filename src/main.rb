@@ -48,7 +48,7 @@ class Main
     end
 
     if args.command == "stitch"
-      return run_stitch(args.scene_file.to_s, args.output.to_s, args.tiles_x, args.tiles_y)
+      return run_stitch(args.scene_file.to_s, args.output.to_s, args.tiles_x, args.tiles_y, args.output_format.to_s)
     end
 
     if args.is_render || args.is_bench
@@ -434,6 +434,11 @@ class Main
       puts "warning=unused_texture:#{scene.texture_name(i)}" if !scene.texture_used?(i)
       i += 1
     end
+    i = 0
+    while i < scene.warning_count
+      puts "warning=#{scene.warning(i)}"
+      i += 1
+    end
     if scene.point_lights.empty? && scene.directional_lights.empty? && scene.area_lights.empty?
       puts "warning=no_lights"
     end
@@ -448,31 +453,51 @@ class Main
     "unknown"
   end
 
-  def self.run_stitch(pattern, output, tiles_x, tiles_y)
+  def self.run_stitch(pattern, output, tiles_x, tiles_y, output_format)
     if pattern.empty? || output.empty? || tiles_x <= 0 || tiles_y <= 0
       puts "stitch requires TILE_PATTERN, -o OUTPUT, --tiles-x N, and --tiles-y N"
       return EXIT_ARGUMENT_ERROR
     end
-    first_path = tile_pattern_path(pattern, 0, 0)
-    first = PPMReader.read(first_path)
-    tile_width = first.width
-    tile_height = first.height
-    result = ImageBuffer.new(tile_width * tiles_x, tile_height * tiles_y)
-    copy_tile(result, first, 0, 0)
+    col_widths = [0]
+    row_heights = [0]
     y = 0
     while y < tiles_y
       x = 0
       while x < tiles_x
-        if x != 0 || y != 0
-          tile = PPMReader.read(tile_pattern_path(pattern, x, y))
-          copy_tile(result, tile, x * tile_width, y * tile_height)
+        tile = PPMReader.read(tile_pattern_path(pattern, x, y))
+        if y == 0
+          col_widths << tile.width
+        elsif tile.width != col_widths[x + 1]
+          puts "tile width mismatch at #{x},#{y}: #{tile.width} != #{col_widths[x + 1]}"
+          return EXIT_FILE_ERROR
+        end
+        if x == 0
+          row_heights << tile.height
+        elsif tile.height != row_heights[y + 1]
+          puts "tile height mismatch at #{x},#{y}: #{tile.height} != #{row_heights[y + 1]}"
+          return EXIT_FILE_ERROR
         end
         x += 1
       end
       y += 1
     end
+    result = ImageBuffer.new(sum_dimensions(col_widths), sum_dimensions(row_heights))
+    offset_y = 0
+    y = 0
+    while y < tiles_y
+      offset_x = 0
+      x = 0
+      while x < tiles_x
+        tile = PPMReader.read(tile_pattern_path(pattern, x, y))
+        copy_tile(result, tile, offset_x, offset_y)
+        offset_x += col_widths[x + 1]
+        x += 1
+      end
+      offset_y += row_heights[y + 1]
+      y += 1
+    end
     ensure_parent_dir(output)
-    if !PPMWriter.write(result, output, "p3")
+    if !PPMWriter.write(result, output, output_format)
       puts "failed to write stitched output: #{output}"
       return EXIT_OUTPUT_ERROR
     end
@@ -486,11 +511,23 @@ class Main
       while x < tile.width
         src = (y * tile.width + x) * 3
         color = Vec3.new(tile.pixels[src], tile.pixels[src + 1], tile.pixels[src + 2])
-        result.set_pixel(offset_x + x, offset_y + y, color)
+        if offset_x + x < result.width && offset_y + y < result.height
+          result.set_pixel(offset_x + x, offset_y + y, color)
+        end
         x += 1
       end
       y += 1
     end
+  end
+
+  def self.sum_dimensions(values)
+    sum = 0
+    i = 1
+    while i < values.length
+      sum += values[i]
+      i += 1
+    end
+    sum
   end
 
   def self.tile_pattern_path(pattern, x, y)
@@ -504,24 +541,28 @@ class Main
     end
     scene = SceneParser.new.parse(scene_file, strict_scene)
     ensure_dir(output_dir)
+    entry_scene = package_relative_path(scene_file)
+    package_scene = output_dir + "/" + entry_scene
+    copy_package_dependency(scene_file, package_scene, output_dir)
     i = 0
     while i < scene.dependency_count
       src = scene.dependency_path(i)
-      dst = output_dir + "/" + basename(src)
-      copy_file(src, dst)
+      dst = output_dir + "/" + package_relative_path(src)
+      copy_package_dependency(src, dst, output_dir)
       i += 1
     end
-    File.write(output_dir + "/PACKAGE.txt", package_manifest(scene, scene_file))
+    File.write(output_dir + "/PACKAGE.txt", package_manifest(scene, scene_file, entry_scene))
     EXIT_SUCCESS
   end
 
-  def self.package_manifest(scene, scene_file)
+  def self.package_manifest(scene, scene_file, entry_scene)
     lines = []
-    lines << "scene=#{scene_file}"
+    lines << "scene=#{entry_scene}"
+    lines << "source_scene=#{scene_file}"
     lines << "dependencies=#{scene.dependency_count}"
     i = 0
     while i < scene.dependency_count
-      lines << "#{scene.dependency_kind(i)}=#{basename(scene.dependency_path(i))}"
+      lines << "#{scene.dependency_kind(i)}=#{package_relative_path(scene.dependency_path(i))}"
       i += 1
     end
     lines.join("\n") + "\n"
@@ -530,13 +571,153 @@ class Main
   def self.copy_file(src, dst)
     data = File.read(src)
     raise "FILE: failed to read package dependency: #{src}" if data.nil?
+    ensure_parent_dir(dst)
     File.write(dst, data)
+  end
+
+  def self.copy_package_dependency(src, dst, output_dir)
+    data = File.read(src)
+    raise "FILE: failed to read package dependency: #{src}" if data.nil?
+    ensure_parent_dir(dst)
+    if package_rewritable?(src)
+      data = rewrite_package_references(data, src, dst, output_dir)
+    end
+    File.write(dst, data)
+  end
+
+  def self.package_rewritable?(path)
+    string_ends_with?(path, ".sp3d") || string_ends_with?(path, ".obj") || string_ends_with?(path, ".mtl")
+  end
+
+  def self.rewrite_package_references(data, src, dst, output_dir)
+    lines = data.split("\n")
+    out = []
+    i = 0
+    while i < lines.length
+      out << rewrite_package_line(lines[i], src, dst, output_dir)
+      i += 1
+    end
+    text = out.join("\n")
+    text += "\n" if string_ends_with?(data, "\n")
+    text
+  end
+
+  def self.rewrite_package_line(line, src, dst, output_dir)
+    parts = line.split(" ")
+    return line if parts.empty?
+    return line if parts[0].start_with?("#")
+    if parts[0] == "include" && parts.length >= 2
+      parts[1] = package_reference(src, dst, output_dir, parts[1])
+      return parts.join(" ")
+    end
+    if parts[0] == "mesh_obj" && parts.length >= 2
+      parts[1] = package_reference(src, dst, output_dir, parts[1])
+      return parts.join(" ")
+    end
+    if parts[0] == "texture_ppm" && parts.length >= 3
+      parts[2] = package_reference(src, dst, output_dir, parts[2])
+      return parts.join(" ")
+    end
+    if parts[0] == "mtllib" && parts.length >= 2
+      parts[1] = package_reference(src, dst, output_dir, parts[1])
+      return parts.join(" ")
+    end
+    if parts[0] == "map_Kd" && parts.length >= 2
+      parts[1] = package_reference(src, dst, output_dir, parts[1])
+      return parts.join(" ")
+    end
+    line
+  end
+
+  def self.package_reference(src, dst, output_dir, child)
+    resolved = child
+    if !absolute_path?(child)
+      parent = parent_dir(src)
+      if parent.empty?
+        resolved = child
+      else
+        resolved = parent + "/" + child
+      end
+    end
+    packaged = output_dir + "/" + package_relative_path(resolved)
+    relative_path(parent_dir(dst), packaged)
+  end
+
+  def self.package_relative_path(path)
+    return "_external/" + basename(path) if absolute_path?(path)
+    clean = clean_relative_path(path)
+    return "_external/" + basename(path) if clean == ".." || clean.start_with?("../")
+    clean
+  end
+
+  def self.absolute_path?(path)
+    path.start_with?("/")
+  end
+
+  def self.clean_relative_path(path)
+    raw = path.split("/")
+    parts = []
+    i = 0
+    while i < raw.length
+      part = raw[i]
+      if part.empty? || part == "."
+      elsif part == ".."
+        if parts.length > 0 && parts[parts.length - 1] != ".."
+          parts.pop
+        else
+          parts << part
+        end
+      else
+        parts << part
+      end
+      i += 1
+    end
+    parts.join("/")
+  end
+
+  def self.relative_path(from_dir, to_path)
+    from_parts = split_path_parts(from_dir)
+    to_parts = split_path_parts(to_path)
+    common = 0
+    while common < from_parts.length && common < to_parts.length && from_parts[common] == to_parts[common]
+      common += 1
+    end
+    rel = []
+    i = common
+    while i < from_parts.length
+      rel << ".."
+      i += 1
+    end
+    i = common
+    while i < to_parts.length
+      rel << to_parts[i]
+      i += 1
+    end
+    return "." if rel.empty?
+    rel.join("/")
+  end
+
+  def self.split_path_parts(path)
+    raw = clean_relative_path(path).split("/")
+    parts = []
+    i = 0
+    while i < raw.length
+      part = raw[i]
+      parts << part if !part.empty? && part != "."
+      i += 1
+    end
+    parts
   end
 
   def self.basename(path)
     idx = path.rindex("/")
     return path if idx.nil? || idx < 0
     path[idx + 1, path.length - idx - 1]
+  end
+
+  def self.string_ends_with?(text, suffix)
+    return false if text.length < suffix.length
+    text[text.length - suffix.length, suffix.length] == suffix
   end
 
   def self.run_doctor

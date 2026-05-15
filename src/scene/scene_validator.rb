@@ -287,6 +287,11 @@ class SceneValidator
       add_error("unused texture: #{scene.texture_name(i)}") if !scene.texture_used?(i)
       i += 1
     end
+    i = 0
+    while i < scene.warning_count
+      add_error("scene warning: #{scene.warning(i)}")
+      i += 1
+    end
   end
 
   def valid_color?(color)

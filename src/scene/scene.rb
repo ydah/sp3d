@@ -22,6 +22,7 @@ class Scene
     @texture_index_by_name = {}
     @dependency_kinds = []
     @dependency_paths = []
+    @warnings = []
     @spheres = []
     @planes = []
     @triangles = []
@@ -135,6 +136,18 @@ class Scene
 
   def dependency_path(index)
     @dependency_paths[index]
+  end
+
+  def add_warning(message)
+    @warnings << message.to_s
+  end
+
+  def warning_count
+    @warnings.length
+  end
+
+  def warning(index)
+    @warnings[index]
   end
 
   def texture_name(index)

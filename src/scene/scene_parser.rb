@@ -371,6 +371,8 @@ class SceneParser
           packed1 = packed2
           i += 1
         end
+      else
+        scene.add_warning("unknown_obj_command:#{obj_path}:#{line_no}:#{cmd}")
       end
     end
   end
@@ -452,6 +454,8 @@ class SceneParser
         ni = parse_float(mtl_path, line_no, parts[1])
       elsif cmd == "map_Kd" && parts.length >= 2
         map_kd = resolve_path(mtl_path, parts[1])
+      else
+        scene.add_warning("unknown_mtl_command:#{mtl_path}:#{line_no}:#{cmd}")
       end
     end
 

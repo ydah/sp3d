@@ -235,7 +235,7 @@ class ArgParser
       sp3d lint SCENE_FILE
       sp3d inspect SCENE_FILE
       sp3d package SCENE_FILE -o PACKAGE_DIR [--strict-scene]
-      sp3d stitch TILE_PATTERN -o OUTPUT --tiles-x N --tiles-y N
+      sp3d stitch TILE_PATTERN -o OUTPUT --tiles-x N --tiles-y N [--format p3|p6]
       sp3d bench SCENE_FILE [options]
         --runs N             measured runs (default: 5)
         --warmup N           warmup runs (default: 1)

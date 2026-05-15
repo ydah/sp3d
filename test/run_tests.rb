@@ -87,15 +87,44 @@ def package_smoke
   package_dir = "#{OUT}/package"
   ensure_dir(package_dir)
   run("#{BIN} package scenes/advanced.sp3d -o #{package_dir}")
-  raise "missing package manifest" unless File.exist?("#{package_dir}/PACKAGE.txt")
+  manifest = "#{package_dir}/PACKAGE.txt"
+  raise "missing package manifest" unless File.exist?(manifest)
+  manifest_data = File.read(manifest)
+  raise "package manifest missing entry scene" unless manifest_data.include?("scene=scenes/advanced.sp3d")
+  raise "packaged scene did not preserve structure" unless File.exist?("#{package_dir}/scenes/advanced.sp3d")
 end
 
 def stitch_smoke
-  run("#{BIN} render scenes/spheres.sp3d -o #{OUT}/stitch_0_0.ppm -w 16 -h 8 --samples 1 --tile-size 8 --tile-x 0 --tile-y 0")
-  run("#{BIN} render scenes/spheres.sp3d -o #{OUT}/stitch_1_0.ppm -w 16 -h 8 --samples 1 --tile-size 8 --tile-x 1 --tile-y 0")
-  run("#{BIN} stitch #{OUT}/stitch_%x_%y.ppm -o #{OUT}/stitched.ppm --tiles-x 2 --tiles-y 1")
+  y = 0
+  while y < 2
+    x = 0
+    while x < 3
+      run("#{BIN} render scenes/spheres.sp3d -o #{OUT}/stitch_#{x}_#{y}.ppm -w 18 -h 10 --samples 1 --tile-size 8 --tile-x #{x} --tile-y #{y}")
+      x += 1
+    end
+    y += 1
+  end
+  run("#{BIN} stitch #{OUT}/stitch_%x_%y.ppm -o #{OUT}/stitched.ppm --tiles-x 3 --tiles-y 2")
   data = File.read("#{OUT}/stitched.ppm")
   raise "empty stitched output" if data.empty?
+end
+
+def parser_warning_smoke
+  obj = "#{OUT}/warning.obj"
+  scene = "#{OUT}/warning.sp3d"
+  File.write(obj, "g ignored_by_parser\n")
+  File.write(scene, [
+    "format_version 1",
+    "camera 0 0 3 0 0 0 45",
+    "background 0 0 0",
+    "material default 0.8 0.8 0.8 lambert 0.5",
+    "sphere 0 0 0 0.5 default",
+    "mesh_obj warning.obj default 1 0 0 0"
+  ].join("\n") + "\n")
+  lint = `#{BIN} lint #{scene}`
+  raise "parser warning missing from lint" unless lint.include?("warning=unknown_obj_command")
+  strict_ok = system("#{BIN} validate #{scene} --strict-scene > #{OUT}/warning_strict.out 2>&1")
+  raise "strict scene should reject parser warnings" if strict_ok
 end
 
 def ensure_dir(path)
@@ -115,6 +144,7 @@ def main
   inspect_smoke
   package_smoke
   stitch_smoke
+  parser_warning_smoke
   puts "all tests passed"
 end
 
