@@ -100,6 +100,7 @@ class RayRenderer
           s += 1
         end
 
+        sample_count = 1 if sample_count <= 0
         color = color.mul_scalar(1.0 / sample_count.to_f)
         color = finish_color(color)
         buffer.set_pixel(x, y, color.clamp01)
