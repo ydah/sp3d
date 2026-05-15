@@ -605,8 +605,8 @@ class Main
 
   def self.lint_warning_rule(warning)
     text = warning.to_s
-    return "unknown_obj_command" if text.start_with?("unknown obj command")
-    return "unknown_mtl_command" if text.start_with?("unknown mtl command")
+    return "unknown_obj_command" if text.start_with?("unknown_obj_command")
+    return "unknown_mtl_command" if text.start_with?("unknown_mtl_command")
     "parser_warning"
   end
 
