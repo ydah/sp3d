@@ -80,6 +80,7 @@ def inspect_smoke
   run("#{BIN} lint scenes/advanced.sp3d")
   run("#{BIN} inspect scenes/advanced.sp3d")
   run("#{BIN} doctor")
+  run("#{BIN} schema")
   run("#{BIN} validate scenes/spheres.sp3d --strict-scene")
 end
 
@@ -95,6 +96,7 @@ def package_smoke
   raise "package manifest missing entry scene" unless manifest_data.include?("scene=scenes/advanced.sp3d")
   raise "package manifest missing checksum" unless manifest_data.include?("checksum=")
   raise "packaged scene did not preserve structure" unless File.exist?("#{package_dir}/scenes/advanced.sp3d")
+  run("#{BIN} verify-package #{package_dir}")
 end
 
 def stitch_smoke
@@ -134,6 +136,7 @@ def render_tiles_smoke
   output = "#{OUT}/render_tiles.ppm"
   manifest = "#{OUT}/render_tiles.manifest.txt"
   run("#{BIN} render-tiles scenes/spheres.sp3d -o #{output} -w 18 -h 10 --samples 1 --tile-size 8 --resume --manifest #{manifest}")
+  run("#{BIN} render-tiles scenes/spheres.sp3d -o #{output} -w 18 -h 10 --samples 1 --tile-size 8 --resume --manifest #{manifest}")
   raise "empty render-tiles output" if File.read(output).empty?
   data = File.read(manifest)
   raise "render-tiles manifest missing checksum" unless data.include?("output_checksum=")
@@ -141,7 +144,9 @@ end
 
 def animate_smoke
   manifest = "#{OUT}/anim.manifest.txt"
-  run("#{BIN} animate scenes/spheres.sp3d --frames 2 --frame-template #{OUT}/anim_%f.ppm -w 8 -h 8 --samples 1 --manifest #{manifest}")
+  camera_path = "#{OUT}/camera.path"
+  File.write(camera_path, "1 2 1 3 0 0 0 45\n")
+  run("#{BIN} animate scenes/spheres.sp3d --frames 2 --frame-template #{OUT}/anim_%f.ppm -w 8 -h 8 --samples 1 --manifest #{manifest} --camera-path #{camera_path} --start-frame 0 --end-frame 1 --resume")
   raise "missing animation frame" unless File.exist?("#{OUT}/anim_0000.ppm")
   raise "missing animation manifest" unless File.exist?(manifest)
 end

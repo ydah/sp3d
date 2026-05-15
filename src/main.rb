@@ -29,6 +29,10 @@ class Main
       return run_doctor
     end
 
+    if args.command == "schema"
+      return run_schema
+    end
+
     if args.command == "validate" || args.command == "lint" || args.command == "inspect"
       scene_file = args.scene_file
       scene = SceneParser.new.parse(scene_file.to_s, args.strict_scene)
@@ -45,6 +49,10 @@ class Main
 
     if args.command == "package"
       return run_package(args.scene_file.to_s, args.output.to_s, args.strict_scene, args.verify_package, args.lockfile.to_s)
+    end
+
+    if args.command == "verify-package"
+      return run_verify_package(args.scene_file.to_s, args.strict_scene)
     end
 
     if args.command == "stitch"
@@ -351,26 +359,23 @@ class Main
     ensure_dir(tile_dir)
     pattern = tile_dir + "/tile_%x_%y.ppm"
 
+    pending_tiles = []
     y = 0
     while y < tiles_y
       x = 0
       while x < tiles_x
         tile = tile_pattern_path(pattern, x, y)
-        if args.resume && file_nonempty?(tile)
+        tile_manifest = tile + ".manifest.txt"
+        if args.resume && tile_resume_valid?(tile, tile_manifest, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x, adaptive_threshold, sampler, diffuse_bounces, tile_size, x, y)
           puts "skip tile #{x},#{y}"
         else
-          tile_manifest = tile + ".manifest.txt"
-          render_scene_to_file(
-            scene_file, tile, width, height, samples, max_depth, mode, output_format,
-            shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
-            adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, x, y,
-            args.strict_scene, args.stats, tile_manifest
-          )
+          pending_tiles << [x, y, tile, tile_manifest]
         end
         x += 1
       end
       y += 1
     end
+    render_tile_jobs(pending_tiles, jobs, args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
 
     status = run_stitch(pattern, output, tiles_x, tiles_y, output_format)
     return status if status != EXIT_SUCCESS
@@ -380,26 +385,113 @@ class Main
     EXIT_SUCCESS
   end
 
+  def self.render_tile_jobs(pending_tiles, jobs, args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
+    return if pending_tiles.empty?
+    if jobs <= 1 || !thread_available?
+      i = 0
+      while i < pending_tiles.length
+        render_tile_job(pending_tiles[i], args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
+        i += 1
+      end
+      return
+    end
+
+    active = []
+    i = 0
+    while i < pending_tiles.length
+      job = pending_tiles[i]
+      active << Thread.new(job) do |tile_job|
+        render_tile_job(tile_job, args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
+      end
+      if active.length >= jobs
+        join_threads(active)
+        active = []
+      end
+      i += 1
+    end
+    join_threads(active)
+  end
+
+  def self.render_tile_job(job, args, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x)
+    x = job[0]
+    y = job[1]
+    tile = job[2]
+    tile_manifest = job[3]
+    render_scene_to_file(
+      scene_file, tile, width, height, samples, max_depth, mode, output_format,
+      shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
+      adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, x, y,
+      args.strict_scene, args.stats, tile_manifest
+    )
+  end
+
+  def self.join_threads(threads)
+    i = 0
+    while i < threads.length
+      threads[i].join
+      i += 1
+    end
+  end
+
+  def self.thread_available?
+    defined?(Thread).to_s == "constant"
+  end
+
+  def self.tile_resume_valid?(tile, manifest, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tile_x, tile_y)
+    return false if !file_nonempty?(tile)
+    return false if !File.exist?(manifest)
+    values = read_key_values(manifest)
+    return false if values["scene_checksum"] != file_checksum(scene_file)
+    return false if values["output_checksum"] != file_checksum(tile)
+    return false if values["size"] != "#{width}x#{height}"
+    return false if values["samples"] != samples.to_s
+    return false if values["max_depth"] != max_depth.to_s
+    return false if values["mode"] != mode
+    return false if values["format"] != output_format
+    return false if values["shadow_samples"] != shadow_samples.to_s
+    return false if values["exposure"] != format_float(exposure)
+    return false if values["gamma"] != format_float(gamma)
+    return false if values["tone_map"] != tone_map
+    return false if values["seed"] != seed.to_s
+    return false if values["adaptive_threshold"] != format_float(adaptive_threshold)
+    return false if values["sampler"] != sampler
+    return false if values["diffuse_bounces"] != diffuse_bounces.to_s
+    return false if values["tile_size"] != tile_size.to_s
+    return false if values["tile_x"] != tile_x.to_s
+    return false if values["tile_y"] != tile_y.to_s
+    true
+  end
+
   def self.run_animate(args)
     scene_file = args.scene_file.to_s
     frames = args.frames
     frames = 1 if frames <= 0
     template = animation_template(args.output.to_s, args.frame_template.to_s)
     manifest = args.manifest.to_s
+    camera_path = load_camera_path(args.camera_path.to_s)
+    start_frame = args.start_frame
+    end_frame = args.end_frame
+    end_frame = frames - 1 if end_frame < 0 || end_frame >= frames
     frame_paths = []
-    i = 0
-    while i < frames
+    i = start_frame
+    while i <= end_frame
       scene = SceneParser.new.parse(scene_file, args.strict_scene)
-      apply_orbit_camera(scene, i, frames, args.orbit_radius, args.start_angle, args.end_angle)
+      if !apply_path_camera(scene, camera_path, i)
+        apply_orbit_camera(scene, i, frames, args.orbit_radius, args.start_angle, args.end_angle)
+      end
       output = frame_path(template, i)
-      renderer = render_prepared_scene_to_file(
-        scene, scene_file, output, args.width, args.height, args.samples, args.max_depth,
-        args.mode.to_s, args.output_format.to_s, args.shadow_samples, args.exposure, args.gamma,
-        args.tone_map.to_s, args.seed + i, args.adaptive_threshold, args.progress, args.sampler.to_s,
-        args.diffuse_bounces, 0, 0, 0, args.stats, ""
-      )
+      if args.resume && file_nonempty?(output)
+        puts "skip frame #{i}"
+      else
+        renderer = render_prepared_scene_to_file(
+          scene, scene_file, output, args.width, args.height, args.samples, args.max_depth,
+          args.mode.to_s, args.output_format.to_s, args.shadow_samples, args.exposure, args.gamma,
+          args.tone_map.to_s, args.seed + i, args.adaptive_threshold, args.progress, args.sampler.to_s,
+          args.diffuse_bounces, 0, 0, 0, args.stats, ""
+        )
+        print_stats(renderer, args.width, args.height, args.samples, args.max_depth, args.mode.to_s, args.shadow_samples, args.exposure, args.gamma, args.tone_map.to_s, args.adaptive_threshold, args.sampler.to_s, args.diffuse_bounces) if args.stats
+      end
       frame_paths << output
-      print_stats(renderer, args.width, args.height, args.samples, args.max_depth, args.mode.to_s, args.shadow_samples, args.exposure, args.gamma, args.tone_map.to_s, args.adaptive_threshold, args.sampler.to_s, args.diffuse_bounces) if args.stats
       i += 1
     end
     write_animation_manifest(manifest, scene_file, template, frame_paths, args) if !manifest.empty?
@@ -466,6 +558,39 @@ class Main
 
   def self.frame_path(template, index)
     template.split("%f").join(sprintf("%04d", index))
+  end
+
+  def self.load_camera_path(path)
+    cameras = {}
+    return cameras if path.empty?
+    text = File.read(path)
+    text.to_s.each_line do |line|
+      stripped = line.strip
+      next if stripped.empty?
+      next if stripped.start_with?("#")
+      parts = stripped.split(" ")
+      next if parts.length < 8
+      frame = parts[0].to_i
+      cameras[frame] = parts
+    end
+    cameras
+  end
+
+  def self.apply_path_camera(scene, cameras, frame)
+    parts = cameras[frame]
+    return false if parts.nil?
+    aperture = 0.0
+    focus_distance = 0.0
+    aperture = parts[8].to_f if parts.length >= 9
+    focus_distance = parts[9].to_f if parts.length >= 10
+    scene.camera = Camera.new(
+      Vec3.new(parts[1].to_f, parts[2].to_f, parts[3].to_f),
+      Vec3.new(parts[4].to_f, parts[5].to_f, parts[6].to_f),
+      parts[7].to_f,
+      aperture,
+      focus_distance
+    )
+    true
   end
 
   def self.print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples, exposure, gamma, tone_map, adaptive_threshold, sampler, diffuse_bounces)
@@ -760,6 +885,48 @@ class Main
     true
   end
 
+  def self.run_verify_package(package_dir, strict_scene)
+    if package_dir.nil? || package_dir.empty?
+      puts "verify-package requires PACKAGE_DIR"
+      return EXIT_ARGUMENT_ERROR
+    end
+    lockfile = package_dir + "/sp3d.lock"
+    if !File.exist?(lockfile)
+      puts "package lockfile not found: #{lockfile}"
+      return EXIT_FILE_ERROR
+    end
+    values = read_key_values(lockfile)
+    entry_scene = values["entry_scene"].to_s
+    if entry_scene.empty?
+      puts "package lockfile missing entry_scene"
+      return EXIT_FILE_ERROR
+    end
+    entry_path = package_dir + "/" + entry_scene
+    if !verify_checksum(entry_path, values["entry_scene_checksum"].to_s)
+      puts "checksum mismatch: #{entry_scene}"
+      return EXIT_FILE_ERROR
+    end
+    count = values["dependencies"].to_i
+    i = 0
+    while i < count
+      dep_path = values["dependency_#{i}_path"].to_s
+      dep_checksum = values["dependency_#{i}_checksum"].to_s
+      if dep_path.empty? || !verify_checksum(package_dir + "/" + dep_path, dep_checksum)
+        puts "checksum mismatch: #{dep_path}"
+        return EXIT_FILE_ERROR
+      end
+      i += 1
+    end
+    verify_packaged_scene(entry_path, strict_scene)
+    puts "ok"
+    EXIT_SUCCESS
+  end
+
+  def self.verify_checksum(path, expected)
+    return false if expected.empty?
+    file_checksum(path) == expected
+  end
+
   def self.copy_file(src, dst)
     data = File.read(src)
     raise "FILE: failed to read package dependency: #{src}" if data.nil?
@@ -810,12 +977,24 @@ class Main
       parts[2] = package_reference(src, dst, output_dir, parts[2])
       return parts.join(" ")
     end
+    if parts[0] == "environment_ppm" && parts.length >= 2
+      parts[1] = package_reference(src, dst, output_dir, parts[1])
+      return parts.join(" ")
+    end
     if parts[0] == "mtllib" && parts.length >= 2
       parts[1] = package_reference(src, dst, output_dir, parts[1])
       return parts.join(" ")
     end
     if parts[0] == "map_Kd" && parts.length >= 2
       parts[1] = package_reference(src, dst, output_dir, parts[1])
+      return parts.join(" ")
+    end
+    if parts[0] == "map_d" && parts.length >= 2
+      parts[1] = package_reference(src, dst, output_dir, parts[1])
+      return parts.join(" ")
+    end
+    if (parts[0] == "map_Bump" || parts[0] == "map_bump" || parts[0] == "bump") && parts.length >= 2
+      parts[parts.length - 1] = package_reference(src, dst, output_dir, parts[parts.length - 1])
       return parts.join(" ")
     end
     line
@@ -912,6 +1091,35 @@ class Main
     text[text.length - suffix.length, suffix.length] == suffix
   end
 
+  def self.run_schema
+    lines = []
+    lines << "format_version 1"
+    lines << "camera px py pz tx ty tz fov [aperture focus_distance]"
+    lines << "background r g b"
+    lines << "sky top_r top_g top_b bottom_r bottom_g bottom_b"
+    lines << "environment_ppm relative_ppm_path scale"
+    lines << "material name r g b kind roughness [reflectivity] [ior] [emission]"
+    lines << "texture_checker name r1 g1 b1 r2 g2 b2 scale"
+    lines << "texture_ppm name relative_ppm_path scale"
+    lines << "material_texture material_name texture_name"
+    lines << "material_alpha material_name alpha"
+    lines << "material_alpha_texture material_name texture_name cutoff"
+    lines << "material_normal material_name texture_name strength"
+    lines << "material_bump material_name texture_name strength"
+    lines << "light_point x y z r g b power [radius]"
+    lines << "light_directional x y z r g b power"
+    lines << "light_area px py pz ux uy uz vx vy vz r g b power"
+    lines << "sphere x y z radius material_name"
+    lines << "plane nx ny nz px py pz material_name"
+    lines << "triangle x0 y0 z0 x1 y1 z1 x2 y2 z2 material_name"
+    lines << "include relative_scene_path"
+    lines << "preset studio"
+    lines << "preset sky_day"
+    lines << "mesh_obj relative_obj_path fallback_material_name scale tx ty tz"
+    puts lines.join("\n")
+    EXIT_SUCCESS
+  end
+
   def self.file_nonempty?(path)
     return false if !File.exist?(path)
     File.read(path).length > 0
@@ -921,6 +1129,22 @@ class Main
     return "missing" if !File.exist?(path)
     data = File.read(path)
     checksum_data(data)
+  end
+
+  def self.read_key_values(path)
+    values = {}
+    text = File.read(path)
+    text.to_s.each_line do |line|
+      stripped = line.strip
+      next if stripped.empty?
+      next if stripped.start_with?("#")
+      idx = stripped.index("=")
+      next if idx.nil? || idx < 0
+      key = stripped[0, idx]
+      value = stripped[idx + 1, stripped.length - idx - 1]
+      values[key] = value
+    end
+    values
   end
 
   def self.checksum_data(data)

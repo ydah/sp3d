@@ -30,6 +30,10 @@ class ArgParser
       return result
     end
 
+    if command == "schema"
+      return result
+    end
+
     i = 1
     if command == "render" || command == "bench" || command == "render-tiles" || command == "animate"
       arg_error("scene file is required for #{command}") if i >= ARGV.length
@@ -43,7 +47,7 @@ class ArgParser
       result.is_animate = command == "animate"
       i += 1
       result.stats = true if result.is_bench
-    elsif command == "validate" || command == "lint" || command == "inspect" || command == "package" || command == "stitch"
+    elsif command == "validate" || command == "lint" || command == "inspect" || command == "package" || command == "stitch" || command == "verify-package"
       if i >= ARGV.length
         arg_error("scene file is required for #{command}")
       end
@@ -210,6 +214,20 @@ class ArgParser
         i += 1
         arg_error("--frame-template requires value") if i >= ARGV.length
         result.frame_template = ARGV[i]
+      when "--start-frame"
+        i += 1
+        arg_error("--start-frame requires value") if i >= ARGV.length
+        result.start_frame = parse_int(ARGV[i], "start-frame")
+        arg_error("start-frame must be >= 0") if result.start_frame < 0
+      when "--end-frame"
+        i += 1
+        arg_error("--end-frame requires value") if i >= ARGV.length
+        result.end_frame = parse_int(ARGV[i], "end-frame")
+        arg_error("end-frame must be >= 0") if result.end_frame < 0
+      when "--camera-path"
+        i += 1
+        arg_error("--camera-path requires value") if i >= ARGV.length
+        result.camera_path = ARGV[i]
       when "--runs"
         i += 1
         arg_error("--runs requires value") if i >= ARGV.length
@@ -276,6 +294,10 @@ class ArgParser
       sp3d animate SCENE_FILE [options]
         --frames N           frame count
         --frame-template P   output template using %f for zero-padded frame number
+        --start-frame N      first frame to render
+        --end-frame N        last frame to render
+        --camera-path PATH   camera keyframe path file
+        --resume             skip existing frame outputs
         --orbit-radius N     override camera orbit radius
         --start-angle N      orbit start angle in degrees
         --end-angle N        orbit end angle in degrees
@@ -284,12 +306,14 @@ class ArgParser
       sp3d lint SCENE_FILE
       sp3d inspect SCENE_FILE
       sp3d package SCENE_FILE -o PACKAGE_DIR [--strict-scene] [--verify] [--lockfile PATH]
+      sp3d verify-package PACKAGE_DIR [--strict-scene]
       sp3d stitch TILE_PATTERN -o OUTPUT --tiles-x N --tiles-y N [--format p3|p6]
       sp3d bench SCENE_FILE [options]
         --runs N             measured runs (default: 5)
         --warmup N           warmup runs (default: 1)
         --max-regression N   accepted regression percentage for suite tooling
       sp3d doctor
+      sp3d schema
       sp3d version
     USAGE
   end
@@ -362,5 +386,8 @@ class ArgParser
     result.start_angle = 0.0
     result.end_angle = 360.0
     result.frame_template = ""
+    result.start_frame = 0
+    result.end_frame = -1
+    result.camera_path = ""
   end
 end
