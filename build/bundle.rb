@@ -7,6 +7,7 @@ files = [
   "src/render/image_buffer.rb",
   "src/render/stats.rb",
   "src/render/ppm_writer.rb",
+  "src/render/ppm_reader.rb",
   "src/objects/material.rb",
   "src/objects/texture.rb",
   "src/objects/light.rb",

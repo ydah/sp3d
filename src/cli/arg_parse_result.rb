@@ -1,5 +1,5 @@
 class ArgParseResult
-  attr_accessor :command, :help, :scene_file, :width, :height, :samples, :output, :output_format, :max_depth, :mode, :stats, :is_render, :is_bench, :is_lint, :is_inspect, :is_doctor, :bench_runs, :bench_warmups, :shadow_samples, :exposure, :gamma, :tone_map, :seed, :adaptive_threshold, :progress, :sampler, :diffuse_bounces, :strict_scene, :manifest, :tile_size, :tile_x, :tile_y
+  attr_accessor :command, :help, :scene_file, :width, :height, :samples, :output, :output_format, :max_depth, :mode, :stats, :is_render, :is_bench, :is_lint, :is_inspect, :is_doctor, :is_stitch, :is_package, :bench_runs, :bench_warmups, :shadow_samples, :exposure, :gamma, :tone_map, :seed, :adaptive_threshold, :progress, :sampler, :diffuse_bounces, :strict_scene, :manifest, :tile_size, :tile_x, :tile_y, :tiles_x, :tiles_y, :jobs, :resume
 
   def initialize
     @help = false
@@ -16,6 +16,8 @@ class ArgParseResult
     @is_lint = false
     @is_inspect = false
     @is_doctor = false
+    @is_stitch = false
+    @is_package = false
     @bench_runs = 5
     @bench_warmups = 1
     @shadow_samples = 1
@@ -32,5 +34,9 @@ class ArgParseResult
     @tile_size = 0
     @tile_x = 0
     @tile_y = 0
+    @tiles_x = 0
+    @tiles_y = 0
+    @jobs = 1
+    @resume = false
   end
 end

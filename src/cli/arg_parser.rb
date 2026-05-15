@@ -41,13 +41,15 @@ class ArgParser
       result.is_bench = !is_render
       i += 1
       result.stats = true if result.is_bench
-    elsif command == "validate" || command == "lint" || command == "inspect"
+    elsif command == "validate" || command == "lint" || command == "inspect" || command == "package" || command == "stitch"
       if i >= ARGV.length
         arg_error("scene file is required for #{command}")
       end
       result.scene_file = ARGV[i]
       result.is_lint = command == "lint"
       result.is_inspect = command == "inspect"
+      result.is_package = command == "package"
+      result.is_stitch = command == "stitch"
       i += 1
     else
       arg_error("unknown command: #{command}")
@@ -156,6 +158,23 @@ class ArgParser
         arg_error("--tile-y requires value") if i >= ARGV.length
         result.tile_y = parse_int(ARGV[i], "tile-y")
         arg_error("tile-y must be >= 0") if result.tile_y < 0
+      when "--tiles-x"
+        i += 1
+        arg_error("--tiles-x requires value") if i >= ARGV.length
+        result.tiles_x = parse_int(ARGV[i], "tiles-x")
+        arg_error("tiles-x must be positive") if result.tiles_x <= 0
+      when "--tiles-y"
+        i += 1
+        arg_error("--tiles-y requires value") if i >= ARGV.length
+        result.tiles_y = parse_int(ARGV[i], "tiles-y")
+        arg_error("tiles-y must be positive") if result.tiles_y <= 0
+      when "--jobs"
+        i += 1
+        arg_error("--jobs requires value") if i >= ARGV.length
+        result.jobs = parse_int(ARGV[i], "jobs")
+        arg_error("jobs must be positive") if result.jobs <= 0
+      when "--resume"
+        result.resume = true
       when "--runs"
         i += 1
         arg_error("--runs requires value") if i >= ARGV.length
@@ -215,6 +234,8 @@ class ArgParser
       sp3d validate SCENE_FILE
       sp3d lint SCENE_FILE
       sp3d inspect SCENE_FILE
+      sp3d package SCENE_FILE -o PACKAGE_DIR [--strict-scene]
+      sp3d stitch TILE_PATTERN -o OUTPUT --tiles-x N --tiles-y N
       sp3d bench SCENE_FILE [options]
         --runs N             measured runs (default: 5)
         --warmup N           warmup runs (default: 1)
@@ -259,6 +280,8 @@ class ArgParser
     result.is_lint = false
     result.is_inspect = false
     result.is_doctor = false
+    result.is_stitch = false
+    result.is_package = false
     result.bench_runs = 5
     result.bench_warmups = 1
     result.shadow_samples = 1
@@ -275,5 +298,9 @@ class ArgParser
     result.tile_size = 0
     result.tile_x = 0
     result.tile_y = 0
+    result.tiles_x = 0
+    result.tiles_y = 0
+    result.jobs = 1
+    result.resume = false
   end
 end

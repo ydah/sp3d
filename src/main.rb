@@ -32,7 +32,7 @@ class Main
     if args.command == "validate" || args.command == "lint" || args.command == "inspect"
       scene_file = args.scene_file
       scene = SceneParser.new.parse(scene_file.to_s, args.strict_scene)
-      SceneValidator.new.validate(scene)
+      SceneValidator.new.validate(scene, strict_scene: args.strict_scene)
       if args.command == "inspect"
         print_scene_inspect(scene)
       elsif args.command == "lint"
@@ -41,6 +41,14 @@ class Main
         puts "ok"
       end
       return EXIT_SUCCESS
+    end
+
+    if args.command == "package"
+      return run_package(args.scene_file.to_s, args.output.to_s, args.strict_scene)
+    end
+
+    if args.command == "stitch"
+      return run_stitch(args.scene_file.to_s, args.output.to_s, args.tiles_x, args.tiles_y)
     end
 
     if args.is_render || args.is_bench
@@ -413,6 +421,9 @@ class Main
   end
 
   def self.print_lint_warnings(scene)
+    if scene.format_version != 1
+      puts "warning=unsupported_format_version:#{scene.format_version}"
+    end
     i = 0
     while i < scene.material_count
       puts "warning=unused_material:#{scene.material_name(i)}" if !scene.material_used?(i)
@@ -435,6 +446,97 @@ class Main
     return "glass" if kind == Material::KIND_GLASS
     return "emissive" if kind == Material::KIND_EMISSIVE
     "unknown"
+  end
+
+  def self.run_stitch(pattern, output, tiles_x, tiles_y)
+    if pattern.empty? || output.empty? || tiles_x <= 0 || tiles_y <= 0
+      puts "stitch requires TILE_PATTERN, -o OUTPUT, --tiles-x N, and --tiles-y N"
+      return EXIT_ARGUMENT_ERROR
+    end
+    first_path = tile_pattern_path(pattern, 0, 0)
+    first = PPMReader.read(first_path)
+    tile_width = first.width
+    tile_height = first.height
+    result = ImageBuffer.new(tile_width * tiles_x, tile_height * tiles_y)
+    copy_tile(result, first, 0, 0)
+    y = 0
+    while y < tiles_y
+      x = 0
+      while x < tiles_x
+        if x != 0 || y != 0
+          tile = PPMReader.read(tile_pattern_path(pattern, x, y))
+          copy_tile(result, tile, x * tile_width, y * tile_height)
+        end
+        x += 1
+      end
+      y += 1
+    end
+    ensure_parent_dir(output)
+    if !PPMWriter.write(result, output, "p3")
+      puts "failed to write stitched output: #{output}"
+      return EXIT_OUTPUT_ERROR
+    end
+    EXIT_SUCCESS
+  end
+
+  def self.copy_tile(result, tile, offset_x, offset_y)
+    y = 0
+    while y < tile.height
+      x = 0
+      while x < tile.width
+        src = (y * tile.width + x) * 3
+        color = Vec3.new(tile.pixels[src], tile.pixels[src + 1], tile.pixels[src + 2])
+        result.set_pixel(offset_x + x, offset_y + y, color)
+        x += 1
+      end
+      y += 1
+    end
+  end
+
+  def self.tile_pattern_path(pattern, x, y)
+    pattern.split("%x").join(x.to_s).split("%y").join(y.to_s)
+  end
+
+  def self.run_package(scene_file, output_dir, strict_scene)
+    if output_dir.nil? || output_dir.empty? || output_dir == "out.ppm"
+      puts "package requires -o PACKAGE_DIR"
+      return EXIT_ARGUMENT_ERROR
+    end
+    scene = SceneParser.new.parse(scene_file, strict_scene)
+    ensure_dir(output_dir)
+    i = 0
+    while i < scene.dependency_count
+      src = scene.dependency_path(i)
+      dst = output_dir + "/" + basename(src)
+      copy_file(src, dst)
+      i += 1
+    end
+    File.write(output_dir + "/PACKAGE.txt", package_manifest(scene, scene_file))
+    EXIT_SUCCESS
+  end
+
+  def self.package_manifest(scene, scene_file)
+    lines = []
+    lines << "scene=#{scene_file}"
+    lines << "dependencies=#{scene.dependency_count}"
+    i = 0
+    while i < scene.dependency_count
+      lines << "#{scene.dependency_kind(i)}=#{basename(scene.dependency_path(i))}"
+      i += 1
+    end
+    lines.join("\n") + "\n"
+  end
+
+  def self.copy_file(src, dst)
+    data = File.read(src)
+    raise "FILE: failed to read package dependency: #{src}" if data.nil?
+    File.write(dst, data)
+  end
+
+  def self.basename(path)
+    idx = path.rindex("/")
+    return path if idx.nil? || idx < 0
+    path[idx + 1, path.length - idx - 1]
   end
 
   def self.run_doctor

@@ -33,6 +33,7 @@ class SceneValidator
     validate_geometry(scene, DEFAULT_MAX_SPHERES, DEFAULT_MAX_PLANES, DEFAULT_MAX_TRIANGLES)
     validate_lights(scene, DEFAULT_MAX_LIGHTS)
     validate_object_dependency(scene)
+    validate_strict_scene(scene, false)
 
     if !@errors.empty?
       raise "SCENE: #{@errors}"
@@ -52,6 +53,7 @@ class SceneValidator
     exposure = options[:exposure]
     gamma = options[:gamma]
     adaptive_threshold = options[:adaptive_threshold]
+    strict_scene = options[:strict_scene]
 
     max_width = options.key?(:max_width) ? options[:max_width] : DEFAULT_MAX_WIDTH
     max_height = options.key?(:max_height) ? options[:max_height] : DEFAULT_MAX_HEIGHT
@@ -68,6 +70,7 @@ class SceneValidator
     validate_geometry(scene, max_spheres, max_planes, max_triangles)
     validate_lights(scene, max_lights)
     validate_object_dependency(scene)
+    validate_strict_scene(scene, strict_scene)
 
     if !@errors.empty?
       raise "SCENE: #{@errors}"
@@ -267,6 +270,21 @@ class SceneValidator
     while i < scene.triangles.length
       triangle = scene.triangles[i]
       add_error("triangle material index out of range: #{triangle.material_index}") unless material_in_range?(scene, triangle.material_index)
+      i += 1
+    end
+  end
+
+  def validate_strict_scene(scene, strict_scene)
+    return if !strict_scene
+    add_error("unsupported format_version: #{scene.format_version}") if scene.format_version != 1
+    i = 0
+    while i < scene.material_count
+      add_error("unused material: #{scene.material_name(i)}") if !scene.material_used?(i)
+      i += 1
+    end
+    i = 0
+    while i < scene.texture_count
+      add_error("unused texture: #{scene.texture_name(i)}") if !scene.texture_used?(i)
       i += 1
     end
   end
