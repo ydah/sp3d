@@ -24,9 +24,13 @@ class Main
       return EXIT_SUCCESS
     end
 
+    if args.command == "doctor"
+      return run_doctor
+    end
+
     if args.command == "validate" || args.command == "lint" || args.command == "inspect"
       scene_file = args.scene_file
-      scene = SceneParser.new.parse(scene_file.to_s)
+      scene = SceneParser.new.parse(scene_file.to_s, args.strict_scene)
       SceneValidator.new.validate(scene)
       if args.command == "inspect"
         print_scene_inspect(scene)
@@ -78,7 +82,7 @@ class Main
       bench_warmups = 1 if bench_warmups < 0
       is_render = args.is_render
 
-      scene = SceneParser.new.parse(scene_file.to_s)
+      scene = SceneParser.new.parse(scene_file.to_s, args.strict_scene)
       SceneValidator.new.validate_for_render(
         scene,
         width,
@@ -121,6 +125,7 @@ class Main
 
       image = renderer.render
       if is_render
+        ensure_parent_dir(output)
         if !PPMWriter.write(image, output, output_format)
           puts("failed to write output: #{output}")
           return EXIT_OUTPUT_ERROR
@@ -309,6 +314,7 @@ class Main
 
   def self.print_scene_lint(scene)
     puts "ok"
+    puts "format_version=#{scene.format_version}"
     puts "materials=#{scene.material_count}"
     puts "textures=#{scene.texture_count}"
     puts "spheres=#{scene.spheres.length}"
@@ -321,11 +327,13 @@ class Main
     puts "sphere_bvh_leaves=#{scene.sphere_bvh.leaf_count}"
     puts "sphere_bvh_depth=#{scene.sphere_bvh.max_depth}"
     puts "lights=#{scene.point_lights.length + scene.directional_lights.length + scene.area_lights.length}"
+    puts "dependencies=#{scene.dependency_count}"
     print_lint_warnings(scene)
   end
 
   def self.print_scene_inspect(scene)
     camera = scene.camera
+    puts "format_version=#{scene.format_version}"
     puts "camera_origin=#{format_float(camera.origin.x)},#{format_float(camera.origin.y)},#{format_float(camera.origin.z)}"
     puts "camera_target=#{format_float(camera.target.x)},#{format_float(camera.target.y)},#{format_float(camera.target.z)}"
     puts "camera_fov=#{format_float(camera.fov_deg)}"
@@ -356,6 +364,11 @@ class Main
       puts "texture_#{i}=#{texture.name},kind=#{texture.kind},size=#{texture.width}x#{texture.height}"
       i += 1
     end
+    i = 0
+    while i < scene.dependency_count
+      puts "dependency_#{i}=#{scene.dependency_kind(i)}:#{scene.dependency_path(i)}"
+      i += 1
+    end
   end
 
   def self.print_lint_warnings(scene)
@@ -381,6 +394,70 @@ class Main
     return "glass" if kind == Material::KIND_GLASS
     return "emissive" if kind == Material::KIND_EMISSIVE
     "unknown"
+  end
+
+  def self.run_doctor
+    found = false
+    puts "sp3d_version=#{Sp3d::VERSION}"
+    found = true if doctor_path("spinel_parent", "../spinel/spinel")
+    found = true if doctor_path("spinel_vendor", "vendor/spinel/spinel")
+    path_spinel = find_path_spinel
+    if path_spinel.empty?
+      puts "spinel_path=missing"
+    else
+      puts "spinel_path=#{path_spinel}"
+      found = true
+    end
+    puts "bundle=#{File.exist?("build/sp3d_all.rb") ? "found" : "missing"}"
+    puts "p6_output=enabled"
+    if found
+      puts "result=ok"
+      return EXIT_SUCCESS
+    end
+    puts "result=missing_spinel"
+    EXIT_FILE_ERROR
+  end
+
+  def self.doctor_path(label, path)
+    if File.exist?(path)
+      puts "#{label}=#{path}"
+      return true
+    end
+    puts "#{label}=missing"
+    false
+  end
+
+  def self.find_path_spinel
+    value = ENV["PATH"]
+    return "" if value.nil? || value.empty?
+    parts = value.split(":")
+    i = 0
+    while i < parts.length
+      candidate = parts[i] + "/spinel"
+      return candidate if File.exist?(candidate)
+      i += 1
+    end
+    ""
+  end
+
+  def self.ensure_parent_dir(path)
+    parent = parent_dir(path.to_s)
+    ensure_dir(parent)
+  end
+
+  def self.ensure_dir(path)
+    return if path.empty? || path == "."
+    return if File.directory?(path)
+    parent = parent_dir(path)
+    ensure_dir(parent)
+    Dir.mkdir(path)
+  end
+
+  def self.parent_dir(path)
+    idx = path.rindex("/")
+    return "" if idx.nil? || idx < 0
+    return "/" if idx == 0
+    path[0, idx]
   end
 
 end

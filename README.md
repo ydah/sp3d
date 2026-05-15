@@ -30,6 +30,7 @@ ruby build/sp3d_all.rb validate scenes/spheres.sp3d
 ruby build/sp3d_all.rb lint scenes/advanced.sp3d
 ruby build/sp3d_all.rb inspect scenes/advanced.sp3d
 ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --runs 5 --warmup 1
+ruby build/sp3d_all.rb doctor
 ruby build/sp3d_all.rb version
 ```
 
@@ -44,6 +45,7 @@ ruby test/compare_ppm.rb --tolerance 5 --max-mismatch 10 --max-total-diff 1200 o
 
 ```
 camera px py pz tx ty tz fov [aperture focus_distance]
+format_version 1
 background r g b
 sky top_r top_g top_b bottom_r bottom_g bottom_b
 material name r g b kind roughness [reflectivity] [ior] [emission]

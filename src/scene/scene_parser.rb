@@ -8,8 +8,9 @@ class SceneParser
   OBJ_REF_STRIDE = 1_000_000
   OBJ_REF_STRIDE2 = 1_000_000_000_000
 
-  def parse(path)
+  def parse(path, strict_scene = false)
     path = path.to_s
+    @strict_scene = strict_scene
     scene = Scene.new
     parse_file_into(scene, path)
     scene.build_acceleration
@@ -22,6 +23,7 @@ class SceneParser
     unless File.exist?(path)
       file_error("scene file not found: #{path}")
     end
+    scene.add_dependency("scene", path)
     text = File.read(path)
     if text.nil?
       file_error("failed to read scene file: #{path}")
@@ -44,6 +46,12 @@ class SceneParser
       arg_count = parts.length - 1
 
       case cmd
+      when "format_version"
+        expect_args!(cmd, path, line_no, arg_count, 1)
+        version = parse_int(path, line_no, parts[1])
+        scene_error("#{path}:#{line_no}: format_version must be greater than 0") if version <= 0
+        scene_error("#{path}:#{line_no}: unsupported format_version: #{version}") if @strict_scene && version != 1
+        scene.set_format_version(version)
       when "include"
         expect_args!(cmd, path, line_no, arg_count, 1)
         parse_file_into(scene, resolve_path(path, parts[1]))
@@ -263,6 +271,7 @@ class SceneParser
     unless File.exist?(obj_path)
       file_error("obj file not found: #{obj_path}")
     end
+    scene.add_dependency("obj", obj_path)
 
     text = File.read(obj_path)
     vertices = []
@@ -309,7 +318,11 @@ class SceneParser
           scene_error("#{obj_path}:#{line_no}: usemtl requires name")
         end
         idx = scene.material_index(parts[1])
-        current_material = idx if idx >= 0
+        if idx >= 0
+          current_material = idx
+        elsif @strict_scene
+          scene_error("#{obj_path}:#{line_no}: material not found: #{parts[1]}")
+        end
       elsif cmd == "f"
         if parts.length < 4
           scene_error("#{obj_path}:#{line_no}: face requires at least 3 vertices")
@@ -403,6 +416,7 @@ class SceneParser
     unless File.exist?(mtl_path)
       file_error("mtl file not found: #{mtl_path} referenced from #{source_path}:#{source_line}")
     end
+    scene.add_dependency("mtl", mtl_path)
 
     text = File.read(mtl_path)
     current = ""
@@ -475,6 +489,7 @@ class SceneParser
     unless File.exist?(texture_path)
       file_error("texture file not found: #{texture_path} referenced from #{source_path}:#{source_line}")
     end
+    scene.add_dependency("texture", texture_path)
 
     text = File.read(texture_path)
     tokens = []

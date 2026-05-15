@@ -1,5 +1,5 @@
 class ArgParseResult
-  attr_accessor :command, :help, :scene_file, :width, :height, :samples, :output, :output_format, :max_depth, :mode, :stats, :is_render, :is_bench, :is_lint, :is_inspect, :bench_runs, :bench_warmups, :shadow_samples, :exposure, :gamma, :tone_map, :seed, :adaptive_threshold, :progress, :sampler, :diffuse_bounces
+  attr_accessor :command, :help, :scene_file, :width, :height, :samples, :output, :output_format, :max_depth, :mode, :stats, :is_render, :is_bench, :is_lint, :is_inspect, :is_doctor, :bench_runs, :bench_warmups, :shadow_samples, :exposure, :gamma, :tone_map, :seed, :adaptive_threshold, :progress, :sampler, :diffuse_bounces, :strict_scene, :manifest, :tile_size, :tile_x, :tile_y
 
   def initialize
     @help = false
@@ -15,6 +15,7 @@ class ArgParseResult
     @is_bench = false
     @is_lint = false
     @is_inspect = false
+    @is_doctor = false
     @bench_runs = 5
     @bench_warmups = 1
     @shadow_samples = 1
@@ -26,5 +27,10 @@ class ArgParseResult
     @progress = false
     @sampler = "random"
     @diffuse_bounces = 0
+    @strict_scene = false
+    @manifest = ""
+    @tile_size = 0
+    @tile_x = 0
+    @tile_y = 0
   end
 end

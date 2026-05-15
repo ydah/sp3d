@@ -3,6 +3,7 @@ class Scene
   attr_reader :spheres, :planes, :triangles, :point_lights, :directional_lights, :area_lights
   attr_reader :sky_enabled, :sky_top, :sky_bottom
   attr_reader :triangle_bvh, :sphere_bvh
+  attr_reader :format_version
 
   def initialize
     @camera = nil
@@ -19,6 +20,8 @@ class Scene
     @material_index_by_name = {}
     @textures = []
     @texture_index_by_name = {}
+    @dependency_kinds = []
+    @dependency_paths = []
     @spheres = []
     @planes = []
     @triangles = []
@@ -31,6 +34,7 @@ class Scene
     @sky_bottom = Vec3.new(0.0, 0.0, 0.0)
     @triangle_bvh = TriangleBvh.new(@triangles)
     @sphere_bvh = SphereBvh.new(@spheres)
+    @format_version = 1
   end
 
   def add_material(name, r, g, b, kind, roughness, reflectivity = 0.0, ior = 1.5, emission = 0.0)
@@ -110,6 +114,27 @@ class Scene
 
   def materials
     @material_names
+  end
+
+  def set_format_version(version)
+    @format_version = version.to_i
+  end
+
+  def add_dependency(kind, path)
+    @dependency_kinds << kind.to_s
+    @dependency_paths << path.to_s
+  end
+
+  def dependency_count
+    @dependency_paths.length
+  end
+
+  def dependency_kind(index)
+    @dependency_kinds[index]
+  end
+
+  def dependency_path(index)
+    @dependency_paths[index]
   end
 
   def texture_name(index)

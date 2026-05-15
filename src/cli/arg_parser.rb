@@ -25,6 +25,11 @@ class ArgParser
       return result
     end
 
+    if command == "doctor"
+      result.is_doctor = true
+      return result
+    end
+
     i = 1
     if command == "render" || command == "bench"
       arg_error("scene file is required for #{command}") if i >= ARGV.length
@@ -130,6 +135,27 @@ class ArgParser
         arg_error("diffuse-bounces too large") if result.diffuse_bounces > MAX_DIFFUSE_BOUNCES
       when "--progress"
         result.progress = true
+      when "--strict-scene"
+        result.strict_scene = true
+      when "--manifest"
+        i += 1
+        arg_error("--manifest requires value") if i >= ARGV.length
+        result.manifest = ARGV[i]
+      when "--tile-size"
+        i += 1
+        arg_error("--tile-size requires value") if i >= ARGV.length
+        result.tile_size = parse_int(ARGV[i], "tile-size")
+        arg_error("tile-size must be >= 0") if result.tile_size < 0
+      when "--tile-x"
+        i += 1
+        arg_error("--tile-x requires value") if i >= ARGV.length
+        result.tile_x = parse_int(ARGV[i], "tile-x")
+        arg_error("tile-x must be >= 0") if result.tile_x < 0
+      when "--tile-y"
+        i += 1
+        arg_error("--tile-y requires value") if i >= ARGV.length
+        result.tile_y = parse_int(ARGV[i], "tile-y")
+        arg_error("tile-y must be >= 0") if result.tile_y < 0
       when "--runs"
         i += 1
         arg_error("--runs requires value") if i >= ARGV.length
@@ -178,6 +204,11 @@ class ArgParser
         --sampler MODE       random or stratified (default: random)
         --diffuse-bounces N  simple diffuse indirect bounces (default: 0)
         --progress           print row progress while rendering
+        --manifest PATH      write render manifest text file
+        --tile-size N        render one NxN tile instead of the full image
+        --tile-x N           tile index on X axis
+        --tile-y N           tile index on Y axis
+        --strict-scene       require supported scene format version and strict OBJ materials
         --mode MODE          ray (default: ray)
         --stats              print rendering statistics
 
@@ -187,6 +218,7 @@ class ArgParser
       sp3d bench SCENE_FILE [options]
         --runs N             measured runs (default: 5)
         --warmup N           warmup runs (default: 1)
+      sp3d doctor
       sp3d version
     USAGE
   end
@@ -226,6 +258,7 @@ class ArgParser
     result.is_bench = false
     result.is_lint = false
     result.is_inspect = false
+    result.is_doctor = false
     result.bench_runs = 5
     result.bench_warmups = 1
     result.shadow_samples = 1
@@ -237,5 +270,10 @@ class ArgParser
     result.progress = false
     result.sampler = "random"
     result.diffuse_bounces = 0
+    result.strict_scene = false
+    result.manifest = ""
+    result.tile_size = 0
+    result.tile_x = 0
+    result.tile_y = 0
   end
 end
