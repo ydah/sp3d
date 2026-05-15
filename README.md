@@ -35,6 +35,13 @@ ruby build/sp3d_all.rb doctor
 ruby build/sp3d_all.rb version
 ```
 
+Release build:
+
+```bash
+make release
+SPINEL_BIN=../spinel/spinel script/release 0.1.0
+```
+
 ## Diff compare utility
 
 ```bash
@@ -167,4 +174,5 @@ make test-spinel-p6
 make test-suite
 make full-check
 make check
+make release
 ```

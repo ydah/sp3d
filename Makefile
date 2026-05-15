@@ -14,7 +14,7 @@ endif
 COMPARE = ruby test/compare_ppm.rb
 CHECK_TOLERANCE = 0
 
-.PHONY: bundle native spinel-compile-check run test-cruby test-spinel test-spinel-p6 compare-spheres validate-scenes test-suite full-check clean check-vendor check
+.PHONY: bundle native spinel-compile-check run test-cruby test-spinel test-spinel-p6 compare-spheres validate-scenes test-suite full-check clean check-vendor check release
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -80,6 +80,9 @@ full-check:
 
 check:
 	script/check
+
+release:
+	script/release
 
 clean:
 	rm -f $(BUNDLE) sp3d

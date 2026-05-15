@@ -3,6 +3,7 @@
 /sp3d_all.c
 /build/sp3d_all.rb
 /out/
+/dist/
 
 # Render outputs
 *.ppm

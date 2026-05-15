@@ -26,7 +26,14 @@ files = [
 files.each do |path|
   File.open(path, "r") do |io|
     puts "# Begin #{path}"
-    puts io.read
+    source = io.read
+    if path == "src/main.rb"
+      build_info = ENV["SP3D_BUILD_INFO"]
+      build_info = "dev" if build_info.nil? || build_info.empty?
+      build_info = build_info.gsub("\\", "\\\\\\").gsub("\"", "\\\"")
+      source = source.gsub('BUILD_INFO = "dev"', "BUILD_INFO = \"#{build_info}\"")
+    end
+    puts source
     puts "# End #{path}"
     puts
   end

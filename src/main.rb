@@ -1,5 +1,6 @@
 module Sp3d
   VERSION = "0.1.0"
+  BUILD_INFO = "dev"
 end
 
 class Main
@@ -20,7 +21,7 @@ class Main
     end
 
     if args.command == "version"
-      puts "sp3d #{Sp3d::VERSION}"
+      puts "sp3d #{Sp3d::VERSION} build=#{Sp3d::BUILD_INFO}"
       return EXIT_SUCCESS
     end
 
@@ -439,6 +440,7 @@ class Main
   def self.run_doctor
     found = false
     puts "sp3d_version=#{Sp3d::VERSION}"
+    puts "build_info=#{Sp3d::BUILD_INFO}"
     found = true if doctor_path("spinel_parent", "../spinel/spinel")
     found = true if doctor_path("spinel_vendor", "vendor/spinel/spinel")
     path_spinel = find_path_spinel
