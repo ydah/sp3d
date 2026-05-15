@@ -263,3 +263,4 @@ frame ox oy oz tx ty tz fov [aperture focus_distance]
 - Run `ruby build/sp3d_all.rb doctor` to check bundle and Spinel discovery.
 - Run `ruby build/sp3d_all.rb inspect SCENE` to list geometry, materials, textures, BVH stats, and dependencies.
 - Run `ruby build/sp3d_all.rb lint SCENE --strict-scene` in CI to reject unsupported scene versions and unused resources.
+- See `docs/spinel_issue_reports.md` for Spinel-side issue reports and current sp3d workarounds.
