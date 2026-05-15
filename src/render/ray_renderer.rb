@@ -356,6 +356,7 @@ class RayRenderer
   def shade_one_point_light(pos, normal, material_color, color, light)
     samples = @shadow_samples
     samples = 1 if light.radius <= 0.0
+    samples = 1 if samples <= 0
     i = 0
     scale = 1.0 / samples.to_f
     light_pos = Vec3.new(0.0, 0.0, 0.0)
@@ -408,6 +409,7 @@ class RayRenderer
 
   def shade_one_area_light(pos, normal, material_color, color, light)
     samples = @shadow_samples
+    samples = 1 if samples <= 0
     i = 0
     scale = 1.0 / samples.to_f
     light_pos = Vec3.new(0.0, 0.0, 0.0)

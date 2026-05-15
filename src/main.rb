@@ -1142,9 +1142,10 @@ class Main
 
   def self.checksum_data(data)
     hash = 2_166_136_261
+    mod = 65_536 * 65_536
     i = 0
     while i < data.length
-      hash = (hash * 16_777_619 + data.getbyte(i)) % 4_294_967_296
+      hash = (hash * 16_777_619 + data.getbyte(i)) % mod
       i += 1
     end
     "#{data.length}:#{hash}"

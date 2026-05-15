@@ -42,23 +42,26 @@ class PPMWriter
   end
 
   def self.write_p6(image, output_path)
-    data = "P6\n#{image.width} #{image.height}\n255\n"
+    chunks = []
+    chunks << "P6\n#{image.width} #{image.height}\n255\n"
     y = 0
     while y < image.height
       x = 0
+      row = ""
       while x < image.width
         idx = (y * image.width + x) * 3
         r = clamp_channel(image.pixels[idx] * 255.0 + 0.5)
         g = clamp_channel(image.pixels[idx + 1] * 255.0 + 0.5)
         b = clamp_channel(image.pixels[idx + 2] * 255.0 + 0.5)
-        data = data + r.chr + g.chr + b.chr
+        row = row + r.chr + g.chr + b.chr
         x += 1
       end
+      chunks << row
       y += 1
     end
 
     begin
-      File.write(output_path, data)
+      File.write(output_path, chunks.join(""))
       true
     rescue StandardError
       false
