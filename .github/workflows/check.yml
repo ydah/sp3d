@@ -13,3 +13,15 @@ jobs:
         with:
           ruby-version: "3.3"
       - run: ruby test/run_tests.rb
+
+  spinel:
+    runs-on: ubuntu-latest
+    continue-on-error: true
+    steps:
+      - uses: actions/checkout@v4
+      - uses: ruby/setup-ruby@v1
+        with:
+          ruby-version: "3.3"
+      - run: git clone --depth 1 https://github.com/matz/spinel ../spinel
+      - run: make -C ../spinel
+      - run: SPINEL_BIN=../spinel/spinel make full-check
