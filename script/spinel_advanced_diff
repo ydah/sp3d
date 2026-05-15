@@ -6,9 +6,28 @@ SP3D_BIN="${SP3D_BIN:-./sp3d}"
 CRUBY_BUNDLE="${CRUBY_BUNDLE:-build/sp3d_all.rb}"
 TOLERANCE="${SPINEL_ADVANCED_TOLERANCE:-32}"
 MAX_MISMATCH="${SPINEL_ADVANCED_MAX_MISMATCH:-0}"
+BASELINE="${SPINEL_ADVANCED_BASELINE:-}"
+UPDATE_BASELINE=""
 MANIFEST="$OUT_DIR/MANIFEST.txt"
 REPORT_MD="$OUT_DIR/REPORT.md"
 REPORT_TSV="$OUT_DIR/report.tsv"
+
+while [ "$#" -gt 0 ]; do
+  case "$1" in
+    --baseline)
+      BASELINE="$2"
+      shift 2
+      ;;
+    --update-baseline)
+      UPDATE_BASELINE="$2"
+      shift 2
+      ;;
+    *)
+      echo "unknown option: $1" >&2
+      exit 2
+      ;;
+  esac
+done
 
 mkdir -p "$OUT_DIR"
 
@@ -47,6 +66,13 @@ set -e
 
 CRUBY_VERSION="$(ruby "$CRUBY_BUNDLE" version 2>/dev/null || echo unknown)"
 SPINEL_VERSION="$("$SP3D_BIN" version 2>/dev/null || echo unknown)"
+metric_value() {
+  awk -F= -v key="$1" '$1 == key { print $2; found = 1 } END { if (!found) print "0" }' "$OUT_DIR/compare.txt"
+}
+PIXELS="$(metric_value pixels)"
+MISMATCH="$(metric_value mismatch)"
+TOTAL_DIFF="$(metric_value total_diff)"
+MAX_PIXEL_ERROR="$(metric_value max_pixel_error)"
 
 cat "$OUT_DIR/compare.txt"
 {
@@ -67,13 +93,17 @@ cat "$OUT_DIR/compare.txt"
   echo "seed=42"
   echo "tolerance=$TOLERANCE"
   echo "max_mismatch=$MAX_MISMATCH"
+  echo "pixels=$PIXELS"
+  echo "mismatch=$MISMATCH"
+  echo "total_diff=$TOTAL_DIFF"
+  echo "max_pixel_error=$MAX_PIXEL_ERROR"
   echo "compare_status=$COMPARE_STATUS"
 } > "$MANIFEST"
 
 COMPARE_SUMMARY="$(tr '\n' ';' < "$OUT_DIR/compare.txt")"
 {
-  echo "scene	width	height	samples	max_depth	tolerance	max_mismatch	compare_status	summary"
-  echo "scenes/advanced.sp3d	16	16	4	4	$TOLERANCE	$MAX_MISMATCH	$COMPARE_STATUS	$COMPARE_SUMMARY"
+  echo "scene	width	height	samples	max_depth	tolerance	max_mismatch	pixels	mismatch	total_diff	max_pixel_error	compare_status	summary"
+  echo "scenes/advanced.sp3d	16	16	4	4	$TOLERANCE	$MAX_MISMATCH	$PIXELS	$MISMATCH	$TOTAL_DIFF	$MAX_PIXEL_ERROR	$COMPARE_STATUS	$COMPARE_SUMMARY"
 } > "$REPORT_TSV"
 
 {
@@ -84,6 +114,9 @@ COMPARE_SUMMARY="$(tr '\n' ';' < "$OUT_DIR/compare.txt")"
   echo "- sp3d_bin: $SP3D_BIN"
   echo "- tolerance: $TOLERANCE"
   echo "- max_mismatch: $MAX_MISMATCH"
+  echo "- mismatch: $MISMATCH"
+  echo "- total_diff: $TOTAL_DIFF"
+  echo "- max_pixel_error: $MAX_PIXEL_ERROR"
   echo "- compare_status: $COMPARE_STATUS"
   echo
   echo "## Compare output"
@@ -93,9 +126,41 @@ COMPARE_SUMMARY="$(tr '\n' ';' < "$OUT_DIR/compare.txt")"
   echo '```'
 } > "$REPORT_MD"
 
+BASELINE_STATUS=0
+if [ -n "$BASELINE" ]; then
+  if [ ! -f "$BASELINE" ]; then
+    echo "advanced_diff_baseline_missing=$BASELINE" >&2
+    exit 2
+  fi
+  set +e
+  awk -F '\t' -v cur_mismatch="$MISMATCH" -v cur_total_diff="$TOTAL_DIFF" -v cur_max_pixel_error="$MAX_PIXEL_ERROR" '
+    FNR == 2 {
+      printf("advanced_diff_delta\tmismatch=%s->%s\ttotal_diff=%s->%s\tmax_pixel_error=%s->%s\n", $9, cur_mismatch, $10, cur_total_diff, $11, cur_max_pixel_error)
+      if (cur_mismatch + 0 > $9 + 0) failed = 1
+      if (cur_total_diff + 0 > $10 + 0) failed = 1
+      if (cur_max_pixel_error + 0 > $11 + 0) failed = 1
+    }
+    END {
+      if (failed) exit 5
+    }
+  ' "$BASELINE" > "$OUT_DIR/baseline_compare.txt"
+  BASELINE_STATUS="$?"
+  set -e
+  cat "$OUT_DIR/baseline_compare.txt"
+fi
+
+if [ -n "$UPDATE_BASELINE" ]; then
+  mkdir -p "$(dirname "$UPDATE_BASELINE")"
+  cp "$REPORT_TSV" "$UPDATE_BASELINE"
+  echo "advanced_diff_baseline_updated=$UPDATE_BASELINE"
+fi
+
 echo "advanced_diff_dir=$OUT_DIR"
 echo "advanced_diff_manifest=$MANIFEST"
 echo "advanced_diff_report=$REPORT_MD"
 echo "advanced_diff_tsv=$REPORT_TSV"
 
+if [ "$BASELINE_STATUS" -ne 0 ]; then
+  exit "$BASELINE_STATUS"
+fi
 exit "$COMPARE_STATUS"
