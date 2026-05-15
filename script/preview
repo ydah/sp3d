@@ -2,51 +2,79 @@
 
 require "fileutils"
 
-if ARGV.length != 2
-  warn "usage: script/preview INPUT.ppm OUTPUT.html"
+if ARGV.length < 2
+  warn "usage: script/preview INPUT.ppm [INPUT2.ppm ...] OUTPUT.html"
   exit 1
 end
 
-input = ARGV[0]
-output = ARGV[1]
-data = File.read(input)
-escaped = data.gsub("\\", "\\\\").gsub("`", "\\`").gsub("${", "\\${")
+output = ARGV[-1]
+inputs = ARGV[0, ARGV.length - 1]
+items = inputs.map do |input|
+  data = File.read(input)
+  {
+    "name" => input,
+    "ppm" => data.gsub("\\", "\\\\").gsub("`", "\\`").gsub("${", "\\${")
+  }
+end
+
+cards = items.each_with_index.map do |item, i|
+  <<~HTML
+    <section class="card">
+      <h2>#{item["name"]}</h2>
+      <canvas id="preview#{i}"></canvas>
+    </section>
+  HTML
+end.join("\n")
+
+payload = items.map { |item| "{name: `#{item["name"]}`, ppm: `#{item["ppm"]}`}" }.join(",\n")
+
 html = <<~HTML
   <!doctype html>
   <meta charset="utf-8">
   <title>sp3d preview</title>
   <style>
-    body { margin: 0; min-height: 100vh; display: grid; place-items: center; background: #181611; color: #f5efe2; font-family: Georgia, serif; }
-    main { width: min(96vw, 1200px); }
-    canvas { width: 100%; image-rendering: pixelated; box-shadow: 0 30px 90px rgba(0,0,0,.45); background: #000; }
-    p { opacity: .78; }
+    :root { color-scheme: dark; --bg: #181611; --panel: #262115; --ink: #f5efe2; --muted: #c8bfae; --line: #4e432d; }
+    body { margin: 0; min-height: 100vh; background: radial-gradient(circle at 20% 0%, #3d3422, var(--bg) 45%); color: var(--ink); font-family: Georgia, serif; }
+    main { width: min(96vw, 1400px); margin: 0 auto; padding: 40px 0; }
+    h1 { font-size: clamp(32px, 5vw, 72px); margin: 0 0 12px; letter-spacing: -.04em; }
+    p { color: var(--muted); }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; }
+    .card { border: 1px solid var(--line); background: color-mix(in srgb, var(--panel), transparent 8%); padding: 16px; box-shadow: 0 30px 90px rgba(0,0,0,.35); }
+    .card h2 { font-size: 15px; color: var(--muted); overflow-wrap: anywhere; }
+    canvas { width: 100%; image-rendering: pixelated; background: #000; }
   </style>
   <main>
     <h1>sp3d preview</h1>
-    <canvas id="preview"></canvas>
-    <p>#{input}</p>
+    <p>#{inputs.length} image(s)</p>
+    <div class="grid">
+      #{cards}
+    </div>
   </main>
   <script>
-    const ppm = `#{escaped}`;
-    const tokens = ppm.replace(/#[^\\n]*/g, "").trim().split(/\\s+/);
-    if (tokens[0] !== "P3") throw new Error("preview supports P3 PPM");
-    const width = Number(tokens[1]);
-    const height = Number(tokens[2]);
-    const max = Number(tokens[3]);
-    const canvas = document.getElementById("preview");
-    canvas.width = width;
-    canvas.height = height;
-    const ctx = canvas.getContext("2d");
-    const image = ctx.createImageData(width, height);
-    let source = 4;
-    let target = 0;
-    while (target < image.data.length) {
-      image.data[target++] = Math.round(Number(tokens[source++]) / max * 255);
-      image.data[target++] = Math.round(Number(tokens[source++]) / max * 255);
-      image.data[target++] = Math.round(Number(tokens[source++]) / max * 255);
-      image.data[target++] = 255;
+    const items = [
+      #{payload}
+    ];
+    function draw(canvas, ppm) {
+      const tokens = ppm.replace(/#[^\\n]*/g, "").trim().split(/\\s+/);
+      if (tokens[0] !== "P3") throw new Error("preview supports P3 PPM");
+      const width = Number(tokens[1]);
+      const height = Number(tokens[2]);
+      const max = Number(tokens[3]);
+      canvas.width = width;
+      canvas.height = height;
+      const ctx = canvas.getContext("2d");
+      const image = ctx.createImageData(width, height);
+      let source = 4;
+      let target = 0;
+      while (target < image.data.length) {
+        image.data[target++] = Math.round(Number(tokens[source++]) / max * 255);
+        image.data[target++] = Math.round(Number(tokens[source++]) / max * 255);
+        image.data[target++] = Math.round(Number(tokens[source++]) / max * 255);
+        image.data[target++] = 255;
+      }
+      ctx.putImageData(image, 0, 0);
     }
-    ctx.putImageData(image, 0, 0);
+    items.forEach((item, i) => draw(document.getElementById(`preview${i}`), item.ppm));
   </script>
 HTML
 

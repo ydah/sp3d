@@ -85,7 +85,8 @@ background r g b
 sky top_r top_g top_b bottom_r bottom_g bottom_b
 material name r g b kind roughness [reflectivity] [ior] [emission]
 texture_checker name r1 g1 b1 r2 g2 b2 scale
-texture_ppm name relative_p3_ppm_path scale
+texture_ppm name relative_p3_ppm_path scale [filter wrap]
+texture_sampling texture_name filter wrap
 environment_ppm relative_ppm_path scale
 material_texture material_name texture_name
 material_alpha material_name alpha
@@ -106,7 +107,7 @@ mesh_obj relative_obj_path fallback_material_name scale tx ty tz
 
 Unknown scene commands or invalid arguments cause parse errors with line numbers. Unknown OBJ/MTL commands are collected as lint warnings, and `--strict-scene` promotes them to validation errors.
 Material `kind` is `lambert`, `mirror`, `metal`, `glass`, or `emissive`.
-OBJ import supports `v`, `vt`, `vn`, `g`, `o`, `s`, `usemtl`, `mtllib`, and `f` records, and triangulates polygon faces with a fan. MTL accepts `Ka`, `Kd`, `Ke`, `Ks`, `Ns`, `Ni`, `d`, `Tr`, `Tf`, `illum`, `map_Kd`, `map_d`, `map_Bump`, and `bump`. PPM texture inputs accept P3 and P6.
+OBJ import supports `v`, `vt`, `vn`, `g`, `o`, `s`, `usemtl`, `mtllib`, and `f` records, and triangulates polygon faces with a fan. MTL accepts `Ka`, `Kd`, `Ke`, `Ks`, `Ns`, `Ni`, `d`, `Tr`, `Tf`, `illum`, `map_Kd`, `map_d`, `map_Bump`, and `bump`. PPM texture inputs accept P3 and P6. Texture filters are `nearest` or `bilinear`; wrap modes are `repeat`, `clamp`, or `mirror`.
 
 ## Build (Spinel)
 
@@ -208,6 +209,7 @@ make full-check
 make check
 make release
 make bench-suite
+make spinel-compat
 ```
 
 Utility scripts:
@@ -219,7 +221,7 @@ script/bench_suite --baseline out/bench_baseline.tsv --output out/bench_current.
 script/import_gltf assets/model.gltf assets/model.obj
 script/import_texture assets/source.png assets/textures/source.ppm
 script/convert_ppm out/spheres.ppm out/spheres.png
-script/preview out/spheres.ppm out/spheres_preview.html
+script/preview out/spheres.ppm out/advanced.ppm out/preview.html
 ```
 
 `package` preserves the dependency directory structure under the package directory, rewrites `.sp3d`, `.obj`, and `.mtl` references to remain relative inside the package, writes `sp3d.lock`, and can verify the packaged scene with `--verify`. Render manifests include checksums for reproducibility. `render-tiles` in the Spinel-compatible binary uses safe sequential rendering, while `script/render_tiles` provides CRuby shell-level parallelism with `--jobs`. `stitch` supports smaller edge tiles from non-divisible image sizes.
