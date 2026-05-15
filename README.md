@@ -20,7 +20,7 @@ SPINEL_BIN=../spinel/spinel make release
 ## Features
 
 - `.sp3d` scene format parser
-- CLI commands: `render`, `render-tiles`, `animate`, `validate`, `lint`, `inspect`, `explain-scene`, `package`, `verify-package`, `manifest`, `stitch`, `bench`, `doctor`, `capabilities`, `schema`, `examples`, `version`
+- CLI commands: `render`, `render-from-manifest`, `render-lock`, `render-tiles`, `animate`, `validate`, `lint`, `inspect`, `explain-scene`, `package`, `verify-package`, `manifest`, `verify-manifest`, `stitch`, `bench`, `doctor`, `capabilities`, `self-check`, `schema`, `examples`, `version`
 - sphere/plane/triangle intersections
 - pinhole camera and depth of field
 - Lambert diffuse shading
@@ -47,6 +47,8 @@ ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 6
 ruby build/sp3d_all.rb render scenes/reflections.sp3d -o out/reflections.ppm -w 800 -h 600 --samples 1 --max-depth 2 --shadow-samples 4
 ruby build/sp3d_all.rb render scenes/mesh.sp3d -o out/mesh_bvh.ppm -w 320 -h 240 --samples 1 --accel bvh --stats
 ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced.ppm -w 800 -h 600 --samples 8 --max-depth 4 --shadow-samples 8 --tone-map reinhard --adaptive-threshold 0.01 --sampler stratified --diffuse-bounces 1 --progress --manifest out/advanced.manifest.txt --seed 42
+ruby build/sp3d_all.rb render-from-manifest out/advanced.manifest.txt -o out/advanced_replay.ppm
+ruby build/sp3d_all.rb render-lock scenes/advanced.sp3d -o out/advanced.render.lock -w 800 -h 600 --samples 8 --max-depth 4 --seed 42
 ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced_tile.ppm -w 800 -h 600 --tile-size 256 --tile-x 1 --tile-y 0
 ruby build/sp3d_all.rb render-tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm -w 800 -h 600 --tile-size 256 --jobs 4 --resume --manifest out/advanced_tiles.manifest.txt
 ruby build/sp3d_all.rb animate scenes/spheres.sp3d --frames 120 --frame-template out/turntable_%f.ppm -w 800 -h 600 --samples 4 --manifest out/turntable.manifest.txt --resume
@@ -58,6 +60,7 @@ ruby build/sp3d_all.rb package scenes/advanced.sp3d -o out/package --verify
 ruby build/sp3d_all.rb verify-package out/package
 ruby build/sp3d_all.rb manifest out/advanced.manifest.txt
 ruby build/sp3d_all.rb verify-manifest out/advanced.manifest.txt
+ruby build/sp3d_all.rb verify-manifest out/advanced.manifest.txt --json
 ruby build/sp3d_all.rb stitch out/tiles/tile_%x_%y.ppm -o out/final.ppm --tiles-x 4 --tiles-y 3 --format p3
 ruby build/sp3d_all.rb bench scenes/spheres.sp3d -w 320 -h 240 --samples 2 --runs 5 --warmup 1
 ruby build/sp3d_all.rb doctor
@@ -77,6 +80,7 @@ Release build:
 make release
 SPINEL_BIN=../spinel/spinel script/release 0.1.0
 SIGN_RELEASE=1 SIGN_TOOL=gpg SPINEL_BIN=../spinel/spinel script/release 0.1.0
+SOURCE_DATE_EPOCH=1700000000 SPINEL_BIN=../spinel/spinel script/release 0.1.0
 make release-check
 ```
 
@@ -227,6 +231,7 @@ make spinel-golden
 make spinel-advanced-diff
 make spinel-advanced-baseline
 make spinel-advanced-check
+make spinel-compat-report
 make ci
 make ci-cruby
 make ci-spinel
@@ -242,12 +247,14 @@ make bench-history
 make bench-baseline
 make bench-check
 make spinel-compat
+make gallery
 ```
 
 Utility scripts:
 
 ```bash
 script/render_tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm --tile-size 256 --jobs 4 --resume --manifest out/advanced_tiles.manifest.txt --tone-map reinhard --sampler stratified --seed 42
+script/gallery
 script/bench_suite --output out/bench.tsv
 script/bench_suite --output out/bench_current.tsv --history out/bench_history.tsv
 script/bench_suite --update-baseline out/bench_baseline.tsv
@@ -255,6 +262,7 @@ script/bench_suite --baseline out/bench_baseline.tsv --output out/bench_current.
 script/spinel_advanced_diff
 script/spinel_advanced_diff --update-baseline out/spinel_advanced_baseline.tsv
 script/spinel_advanced_diff --baseline out/spinel_advanced_baseline.tsv
+script/spinel_compat_report
 script/release_check
 script/import_gltf assets/model.glb assets/model.obj
 script/import_texture assets/source.png assets/textures/source.ppm
@@ -263,7 +271,7 @@ script/preview out/spheres.ppm out/advanced.ppm out/preview.html
 script/preview out/advanced.manifest.txt out/preview.html
 ```
 
-`package` preserves the dependency directory structure under the package directory, rewrites `.sp3d`, `.obj`, and `.mtl` references to remain relative inside the package, writes `sp3d.lock`, and can verify the packaged scene with `--verify`. Package verification rejects unsafe paths, package-external dependencies, and include cycles. Render manifests include requested `accel`, `effective_accel`, output checksum, and dependency checksums for reproducibility. `verify-manifest` checks output and dependency checksums, and `self-check` performs a small render plus manifest verification. `render-tiles` in the Spinel-compatible binary uses safe sequential rendering, while `script/render_tiles` provides CRuby shell-level parallelism with `--jobs`. `stitch` supports smaller edge tiles from non-divisible image sizes.
+`package` preserves the dependency directory structure under the package directory, rewrites `.sp3d`, `.obj`, and `.mtl` references to remain relative inside the package, writes `sp3d.lock`, and can verify the packaged scene with `--verify`. Package verification rejects unsafe paths, package-external dependencies, and include cycles. Render manifests include requested `accel`, `effective_accel`, output checksum, and dependency checksums for reproducibility. `verify-manifest` checks output and dependency checksums, `render-from-manifest` replays render settings, `render-lock` records render inputs before execution, and `self-check` performs a small render plus manifest verification. `render-tiles` in the Spinel-compatible binary uses safe sequential rendering, while `script/render_tiles` provides CRuby shell-level parallelism with `--jobs`. `stitch` supports smaller edge tiles from non-divisible image sizes.
 
 `script/import_gltf` is a lightweight glTF/GLB-to-OBJ/MTL helper for external `.bin`, data URI, and GLB binary buffers with triangle POSITION/index data. It applies glTF node transforms and writes basic `Kd`, `d`, and `map_Kd` material data when available. It intentionally stays outside the Spinel runtime because JSON and binary glTF handling are toolchain concerns, not renderer core concerns.
 
@@ -271,9 +279,11 @@ Lint rule files support `disable=unused_material`, `disable=unused_texture`, `di
 
 `script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` or run `make spinel-golden` to run the Spinel-safe subset in `test/spinel_golden_manifest.txt` against a Spinel-built binary. `make spinel-advanced-diff` renders `scenes/advanced.sp3d` with CRuby and Spinel and writes `compare.txt`, `MANIFEST.txt`, `REPORT.md`, and `report.tsv` under `out/spinel_advanced_diff`; tune it with `SPINEL_ADVANCED_TOLERANCE` and `SPINEL_ADVANCED_MAX_MISMATCH`. Use `make spinel-advanced-baseline` to store the current advanced diff TSV and `make spinel-advanced-check` to reject worse mismatch metrics later. `bench/spinel_advanced_baseline.example.tsv` documents the TSV shape.
 
-`script/release` writes `dist/`, records build metadata, and creates both `.tar.gz` and `.zip` archives. Set `SIGN_RELEASE=1` with `SIGN_TOOL=gpg` or `SIGN_TOOL=minisign MINISIGN_KEY=...` to create detached signatures for archives and `SHA256SUMS`. `script/release_check` verifies checksums, archives, build metadata, signature records when enabled, and a smoke render.
+`script/release` writes `dist/`, records build metadata, and creates both `.tar.gz` and `.zip` archives. Set `SOURCE_DATE_EPOCH` for reproducible build metadata and archive options where supported by the host tar implementation. Set `SIGN_RELEASE=1` with `SIGN_TOOL=gpg` or `SIGN_TOOL=minisign MINISIGN_KEY=...` to create detached signatures for archives and `SHA256SUMS`. `script/release_check` verifies checksums, archives, build metadata, signature records when enabled, and a smoke render.
 
-CI-oriented Make targets are split by responsibility: `make ci-cruby` runs CRuby checks, `make ci-spinel` runs Spinel parity, `make ci-release` builds and verifies release artifacts, and `make ci-performance` checks benchmark and advanced-diff baselines. The default `make ci` remains CRuby-only.
+CI-oriented Make targets are split by responsibility: `make ci-cruby` runs CRuby checks including JSON and malformed-input tests, `make ci-spinel` runs Spinel parity, `make ci-release` builds and verifies release artifacts, and `make ci-performance` checks benchmark and advanced-diff baselines. The default `make ci` remains CRuby-only. GitHub Actions runs the CRuby matrix on Linux/macOS with Ruby 3.2, 3.3, and 3.4; Spinel/release/performance jobs are workflow-dispatch only.
+
+`script/gallery` renders the sample scenes and writes `out/gallery/index.html` with links to PPM outputs and manifests.
 
 `script/bench_suite --output out/bench.tsv` records local benchmark results. Add `--history out/bench_history.tsv` to append timestamp, host, Ruby version, average time, median time, and ray rate across runs. `script/bench_suite --update-baseline out/bench_baseline.tsv` or `make bench-baseline` updates the local baseline, and `BENCH_BASELINE=path/to/baseline.tsv make bench-check` checks current results against it. `bench/baseline.example.tsv` documents the TSV shape; its placeholder values are not intended as a performance gate. Set `BENCH_MAX_REGRESSION` to adjust the allowed percentage regression.
 
@@ -289,4 +299,4 @@ frame ox oy oz tx ty tz fov [aperture focus_distance]
 - Run `ruby build/sp3d_all.rb inspect SCENE` to list geometry, materials, textures, BVH stats, and dependencies.
 - Run `ruby build/sp3d_all.rb lint SCENE --strict-scene` in CI to reject unsupported scene versions and unused resources.
 - See `docs/spinel_issue_reports.md` for Spinel-side issue reports and current sp3d workarounds.
-- See `docs/spinel_compatibility_matrix.tsv` for the current Spinel compatibility matrix.
+- See `docs/spinel_compatibility_matrix.tsv` for the current Spinel compatibility matrix. Regenerate it with `make spinel-compat-report`.
