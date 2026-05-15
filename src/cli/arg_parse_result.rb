@@ -31,7 +31,7 @@ class ArgParseResult
     @progress = false
     @sampler = "random"
     @diffuse_bounces = 0
-    @accel = "none"
+    @accel = "auto"
     @strict_scene = false
     @manifest = ""
     @tile_size = 0

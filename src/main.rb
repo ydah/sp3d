@@ -29,6 +29,10 @@ class Main
       return run_doctor
     end
 
+    if args.command == "capabilities"
+      return run_capabilities
+    end
+
     if args.command == "schema"
       return run_schema
     end
@@ -1140,34 +1144,123 @@ class Main
   end
 
   def self.run_doctor
+    report = doctor_report
+    if json_output_requested?
+      print_json_pairs(report[0])
+    else
+      print_pairs(report[0])
+    end
+    return EXIT_SUCCESS if report[1]
+    EXIT_FILE_ERROR
+  end
+
+  def self.doctor_report
+    items = []
     found = false
-    puts "sp3d_version=#{Sp3d::VERSION}"
-    puts "build_info=#{Sp3d::BUILD_INFO}"
-    puts "runtime=#{spinel_runtime? ? "spinel" : "ruby"}"
-    found = true if doctor_path("spinel_parent", "../spinel/spinel")
-    found = true if doctor_path("spinel_vendor", "vendor/spinel/spinel")
+    items << ["sp3d_version", Sp3d::VERSION]
+    items << ["build_info", Sp3d::BUILD_INFO]
+    items << ["runtime", spinel_runtime? ? "spinel" : "ruby"]
+    if File.exist?("../spinel/spinel")
+      items << ["spinel_parent", "../spinel/spinel"]
+      found = true
+    else
+      items << ["spinel_parent", "missing"]
+    end
+    if File.exist?("vendor/spinel/spinel")
+      items << ["spinel_vendor", "vendor/spinel/spinel"]
+      found = true
+    else
+      items << ["spinel_vendor", "missing"]
+    end
     path_spinel = find_path_spinel
     if path_spinel.empty?
-      puts "spinel_path=missing"
+      items << ["spinel_path", "missing"]
     else
-      puts "spinel_path=#{path_spinel}"
+      items << ["spinel_path", path_spinel]
       found = true
     end
-    puts "bundle=#{File.exist?("build/sp3d_all.rb") ? "found" : "missing"}"
-    puts "release_binary=#{File.exist?("dist/sp3d") ? "found" : "missing"}"
-    puts "release_bundle=#{File.exist?("dist/sp3d_all.rb") ? "found" : "missing"}"
-    puts "release_checksums=#{File.exist?("dist/SHA256SUMS") ? "found" : "missing"}"
-    puts "golden_manifest=#{File.exist?("test/golden_manifest.txt") ? "found" : "missing"}"
-    puts "spinel_golden_manifest=#{File.exist?("test/spinel_golden_manifest.txt") ? "found" : "missing"}"
-    puts "accel_default=none"
-    puts "accel_bvh=#{spinel_runtime? ? "disabled" : "available"}"
-    puts "p6_output=enabled"
-    if found
-      puts "result=ok"
-      return EXIT_SUCCESS
+    items << ["bundle", File.exist?("build/sp3d_all.rb") ? "found" : "missing"]
+    items << ["release_binary", File.exist?("dist/sp3d") ? "found" : "missing"]
+    items << ["release_bundle", File.exist?("dist/sp3d_all.rb") ? "found" : "missing"]
+    items << ["release_checksums", File.exist?("dist/SHA256SUMS") ? "found" : "missing"]
+    items << ["golden_manifest", File.exist?("test/golden_manifest.txt") ? "found" : "missing"]
+    items << ["spinel_golden_manifest", File.exist?("test/spinel_golden_manifest.txt") ? "found" : "missing"]
+    items << ["accel_default", "auto"]
+    items << ["accel_auto", spinel_runtime? ? "none" : "bvh"]
+    items << ["accel_bvh", spinel_runtime? ? "disabled" : "available"]
+    items << ["p6_output", "enabled"]
+    items << ["result", found ? "ok" : "missing_spinel"]
+    [items, found]
+  end
+
+  def self.run_capabilities
+    items = []
+    items << ["runtime", spinel_runtime? ? "spinel" : "ruby"]
+    items << ["commands", "render,render-tiles,animate,validate,lint,inspect,explain-scene,package,verify-package,manifest,stitch,bench,doctor,capabilities,schema,examples,version"]
+    items << ["output_formats", "p3,p6"]
+    items << ["accel_default", "auto"]
+    items << ["accel_auto", spinel_runtime? ? "none" : "bvh"]
+    items << ["accel_bvh", spinel_runtime? ? "disabled" : "available"]
+    items << ["denoise", "none,box"]
+    items << ["samplers", "random,stratified"]
+    items << ["tone_maps", "linear,reinhard,aces"]
+    if json_output_requested?
+      print_json_pairs(items)
+    else
+      print_pairs(items)
     end
-    puts "result=missing_spinel"
-    EXIT_FILE_ERROR
+    EXIT_SUCCESS
+  end
+
+  def self.json_output_requested?
+    i = 0
+    while i < ARGV.length
+      return true if ARGV[i] == "--json"
+      i += 1
+    end
+    false
+  end
+
+  def self.print_pairs(items)
+    i = 0
+    while i < items.length
+      puts "#{items[i][0]}=#{items[i][1]}"
+      i += 1
+    end
+  end
+
+  def self.print_json_pairs(items)
+    parts = []
+    i = 0
+    while i < items.length
+      parts << "\"" + json_escape(items[i][0]) + "\":\"" + json_escape(items[i][1]) + "\""
+      i += 1
+    end
+    puts "{" + parts.join(",") + "}"
+  end
+
+  def self.json_escape(value)
+    text = value.to_s
+    escaped = ""
+    i = 0
+    while i < text.length
+      ch = text[i, 1]
+      if ch == "\\"
+        escaped += "\\\\"
+      elsif ch == "\""
+        escaped += "\\\""
+      elsif ch == "\n"
+        escaped += "\\n"
+      elsif ch == "\r"
+        escaped += "\\r"
+      elsif ch == "\t"
+        escaped += "\\t"
+      else
+        escaped += ch
+      end
+      i += 1
+    end
+    escaped
   end
 
   def self.guard_acceleration_supported(accel)

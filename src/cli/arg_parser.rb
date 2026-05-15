@@ -25,8 +25,8 @@ class ArgParser
       return result
     end
 
-    if command == "doctor"
-      result.is_doctor = true
+    if command == "doctor" || command == "capabilities"
+      result.is_doctor = command == "doctor"
       return result
     end
 
@@ -145,7 +145,7 @@ class ArgParser
         i += 1
         arg_error("--accel requires value") if i >= ARGV.length
         accel = ARGV[i]
-        arg_error("unsupported accel: #{accel}") unless accel == "none" || accel == "bvh"
+        arg_error("unsupported accel: #{accel}") unless accel == "none" || accel == "auto" || accel == "bvh"
         result.accel = accel
       when "--progress"
         result.progress = true
@@ -284,7 +284,7 @@ class ArgParser
       sp3d render SCENE_FILE [options]
         -o, --output PATH    output ppm file (default: out.ppm)
         --format FORMAT      p3 or p6 (default: p3)
-        --accel MODE         none or bvh (default: none; bvh is CRuby-oriented)
+        --accel MODE         none, auto, or bvh (default: auto; Spinel auto uses direct traversal)
         -w, --width N        image width (default: 800)
         -h, --height N       image height (default: 600)
         --samples N          samples per pixel (default: 1)
@@ -341,7 +341,8 @@ class ArgParser
         --runs N             measured runs (default: 5)
         --warmup N           warmup runs (default: 1)
         --max-regression N   accepted regression percentage for suite tooling
-      sp3d doctor
+      sp3d doctor [--json]
+      sp3d capabilities
       sp3d schema
       sp3d examples
       sp3d version

@@ -336,10 +336,17 @@ class Scene
     @spheres.length + @planes.length + @triangles.length
   end
 
-  def build_acceleration(accel = "none")
+  def build_acceleration(accel = "auto")
     @triangle_bvh = TriangleBvh.new
     @sphere_bvh = SphereBvh.new
-    return if accel.to_s != "bvh"
+    accel_value = accel.to_s
+    if accel_value == "auto"
+      accel_value = "bvh"
+      if defined?(Sp3d) && Sp3d::BUILD_INFO.to_s.include?("runtime=spinel")
+        accel_value = "none"
+      end
+    end
+    return if accel_value != "bvh"
     @triangle_bvh.build(@triangles)
   end
 end

@@ -31,7 +31,7 @@ SPINEL_BIN=../spinel/spinel make release
 - external glTF/GLB to OBJ/MTL import helper for triangle meshes, node transforms, and base color textures
 - checker and bilinear P3/P6 PPM textures with PNG/JPEG import helper
 - environment maps, alpha cutouts, normal/bump maps, and animation camera paths
-- optional triangle BVH acceleration with `--accel bvh`; Spinel-compatible default rendering uses direct traversal
+- optional triangle BVH acceleration with `--accel auto` or `--accel bvh`; Spinel-compatible native rendering automatically uses direct traversal unless `--accel bvh` is requested, which is rejected for safety
 - point, directional, and rectangular area lights
 - exposure, gamma, Reinhard/ACES tone mapping, deterministic seed, stratified sampling, diffuse bounces, strict accumulation resume, box denoise, progress output, and adaptive sampling
 - scene `lint` and `inspect` with optional lint rule suppression
