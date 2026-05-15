@@ -5,6 +5,8 @@ environment_ppm feature_env.ppm 1
 material default 0.8 0.8 0.8 lambert 0.5
 texture_ppm alpha feature_alpha.ppm 4
 texture_ppm normal feature_normal.ppm 2
+texture_sampling alpha nearest mirror
+texture_sampling normal bilinear clamp
 material_alpha_texture default alpha 0.5
 material_normal default normal 0.35
 light_point 2 3 2 1 1 1 20

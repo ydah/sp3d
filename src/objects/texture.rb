@@ -14,22 +14,35 @@ class Texture
     @height = 0
     @pixels = [0.0]
     @pixel_base = 1
+    @filter = "bilinear"
+    @wrap = "repeat"
   end
 
-  def configure_checker(color_a, color_b, scale)
+  def configure_checker(color_a, color_b, scale, filter = "nearest", wrap = "repeat")
     @color_a = color_a
     @color_b = color_b
     @scale = scale.to_f
     @scale = 1.0 if @scale <= 0.0
+    configure_sampling(filter, wrap)
   end
 
-  def configure_ppm(width, height, scale)
+  def configure_ppm(width, height, scale, filter = "bilinear", wrap = "repeat")
     @width = width.to_i
     @height = height.to_i
     @pixels = [0.0]
     @pixel_base = 1
     @scale = scale.to_f
     @scale = 1.0 if @scale <= 0.0
+    configure_sampling(filter, wrap)
+  end
+
+  def configure_sampling(filter, wrap)
+    @filter = filter.to_s
+    @filter = "bilinear" if @filter.empty?
+    @filter = "bilinear" if @filter != "nearest" && @filter != "bilinear"
+    @wrap = wrap.to_s
+    @wrap = "repeat" if @wrap.empty?
+    @wrap = "repeat" if @wrap != "repeat" && @wrap != "clamp" && @wrap != "mirror"
   end
 
   def add_pixel_value(value)
@@ -58,16 +71,20 @@ class Texture
   def sample_ppm(u, v)
     return @color_a if @width <= 0 || @height <= 0 || @pixels.empty?
 
-    fu = fract(u.to_f * @scale)
-    fv = fract(v.to_f * @scale)
+    fu = wrap_coord(u.to_f * @scale)
+    fv = wrap_coord(v.to_f * @scale)
+    return sample_nearest(fu, fv) if @filter == "nearest"
+    sample_bilinear(fu, 1.0 - fv)
+  end
+
+  def sample_nearest(fu, fv)
     x = (fu * @width.to_f).to_i
     y = ((1.0 - fv) * @height.to_f).to_i
     x = 0 if x < 0
     y = 0 if y < 0
     x = @width - 1 if x >= @width
     y = @height - 1 if y >= @height
-
-    sample_bilinear(fu, 1.0 - fv)
+    pixel_color(x, y)
   end
 
   def sample_bilinear(fu, fv)
@@ -101,6 +118,21 @@ class Texture
 
   def fract(value)
     value - floor_int(value).to_f
+  end
+
+  def wrap_coord(value)
+    if @wrap == "clamp"
+      return 0.0 if value < 0.0
+      return 1.0 if value > 1.0
+      return value
+    end
+    if @wrap == "mirror"
+      base = floor_int(value)
+      f = value - base.to_f
+      return 1.0 - f if base % 2 != 0
+      return f
+    end
+    fract(value)
   end
 
   def floor_int(value)

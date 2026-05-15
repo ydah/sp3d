@@ -140,6 +140,24 @@ class Scene
     Vec3.new(material_r(index), material_g(index), material_b(index))
   end
 
+  def material_properties(index)
+    MaterialProperties.new(
+      material_name(index),
+      material_color(index),
+      material_kind(index),
+      material_roughness(index),
+      material_reflectivity(index),
+      material_ior(index),
+      material_emission(index),
+      material_alpha(index),
+      material_texture_index(index),
+      material_alpha_texture_index(index),
+      material_alpha_cutoff(index),
+      material_normal_texture_index(index),
+      material_bump_strength(index)
+    )
+  end
+
   def material_count
     @material_names.length
   end

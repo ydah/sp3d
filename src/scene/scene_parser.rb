@@ -85,8 +85,10 @@ class SceneParser
       when "texture_checker"
         parse_texture_checker(scene, path, line_no, parts, arg_count)
       when "texture_ppm"
-        expect_args!(cmd, path, line_no, arg_count, 3)
-        add_ppm_texture(scene, parts[1], resolve_path(path, parts[2]), parse_float(path, line_no, parts[3]), path, line_no)
+        expect_args_range!(cmd, path, line_no, arg_count, 3, 5)
+        filter = arg_count >= 4 ? parts[4] : "bilinear"
+        wrap = arg_count >= 5 ? parts[5] : "repeat"
+        add_ppm_texture(scene, parts[1], resolve_path(path, parts[2]), parse_float(path, line_no, parts[3]), path, line_no, filter, wrap)
       when "environment_ppm"
         expect_args!(cmd, path, line_no, arg_count, 2)
         add_ppm_texture(scene, "__environment", resolve_path(path, parts[1]), parse_float(path, line_no, parts[2]), path, line_no)
@@ -96,6 +98,11 @@ class SceneParser
         scene_error("#{path}:#{line_no}: material not found: #{parts[1]}") if scene.material_index(parts[1]) < 0
         scene_error("#{path}:#{line_no}: texture not found: #{parts[2]}") if scene.texture_index(parts[2]) < 0
         scene.set_material_texture(parts[1], parts[2])
+      when "texture_sampling"
+        expect_args!(cmd, path, line_no, arg_count, 3)
+        texture_index = scene.texture_index(parts[1])
+        scene_error("#{path}:#{line_no}: texture not found: #{parts[1]}") if texture_index < 0
+        scene.texture(texture_index).configure_sampling(parts[2], parts[3])
       when "material_alpha"
         expect_args!(cmd, path, line_no, arg_count, 2)
         scene_error("#{path}:#{line_no}: material not found: #{parts[1]}") if scene.material_index(parts[1]) < 0
@@ -191,7 +198,7 @@ class SceneParser
   end
 
   def parse_texture_checker(scene, path, line_no, parts, arg_count)
-    expect_args!("texture_checker", path, line_no, arg_count, 8)
+    expect_args_range!("texture_checker", path, line_no, arg_count, 8, 10)
     texture = Texture.new(parts[1], Texture::KIND_CHECKER)
     color_a = Vec3.new(
       parse_float(path, line_no, parts[2]),
@@ -203,7 +210,9 @@ class SceneParser
       parse_float(path, line_no, parts[6]),
       parse_float(path, line_no, parts[7])
     )
-    texture.configure_checker(color_a, color_b, parse_float(path, line_no, parts[8]))
+    filter = arg_count >= 9 ? parts[9] : "nearest"
+    wrap = arg_count >= 10 ? parts[10] : "repeat"
+    texture.configure_checker(color_a, color_b, parse_float(path, line_no, parts[8]), filter, wrap)
     scene_error("#{path}:#{line_no}: duplicate texture: #{parts[1]}") if scene.texture_index(parts[1]) >= 0
     scene.add_texture(texture)
   end
@@ -535,22 +544,22 @@ class SceneParser
     scene.add_material(name, kd.x, kd.y, kd.z, kind, roughness, reflectivity, ni, emission, alpha)
     if !map_kd.empty?
       texture_name = name + "_map_Kd"
-      add_ppm_texture(scene, texture_name, map_kd, 1.0, path, line_no)
+      add_ppm_texture(scene, texture_name, map_kd, 1.0, path, line_no, "bilinear", "repeat")
       scene.set_material_texture(name, texture_name)
     end
     if !map_d.empty?
       texture_name = name + "_map_d"
-      add_ppm_texture(scene, texture_name, map_d, 1.0, path, line_no)
+      add_ppm_texture(scene, texture_name, map_d, 1.0, path, line_no, "bilinear", "repeat")
       scene.set_material_alpha_texture(name, texture_name, 0.5)
     end
     if !map_bump.empty?
       texture_name = name + "_map_Bump"
-      add_ppm_texture(scene, texture_name, map_bump, 1.0, path, line_no)
+      add_ppm_texture(scene, texture_name, map_bump, 1.0, path, line_no, "bilinear", "repeat")
       scene.set_material_normal_texture(name, texture_name, 1.0)
     end
   end
 
-  def add_ppm_texture(scene, name, texture_path, scale, source_path, source_line)
+  def add_ppm_texture(scene, name, texture_path, scale, source_path, source_line, filter = "bilinear", wrap = "repeat")
     return true if scene.texture_index(name) >= 0
     unless File.exist?(texture_path)
       file_error("texture file not found: #{texture_path} referenced from #{source_path}:#{source_line}")
@@ -559,7 +568,7 @@ class SceneParser
 
     image = PPMReader.read(texture_path)
     texture = Texture.new(name, Texture::KIND_PPM)
-    texture.configure_ppm(image.width, image.height, scale)
+    texture.configure_ppm(image.width, image.height, scale, filter, wrap)
     i = 0
     while i < image.pixels.length
       texture.add_pixel_value(image.pixels[i])
