@@ -3,13 +3,13 @@ set -eu
 
 OUT_DIR="${OUT_DIR:-out/spinel_advanced_diff}"
 SP3D_BIN="${SP3D_BIN:-./sp3d}"
-CRUBY_BIN="${CRUBY_BIN:-ruby build/sp3d_all.rb}"
+CRUBY_BUNDLE="${CRUBY_BUNDLE:-build/sp3d_all.rb}"
 TOLERANCE="${SPINEL_ADVANCED_TOLERANCE:-32}"
 MAX_MISMATCH="${SPINEL_ADVANCED_MAX_MISMATCH:-0}"
 
 mkdir -p "$OUT_DIR"
 
-"$CRUBY_BIN" render scenes/advanced.sp3d \
+ruby "$CRUBY_BUNDLE" render scenes/advanced.sp3d \
   -o "$OUT_DIR/cruby.ppm" \
   -w 16 -h 16 \
   --samples 4 \
