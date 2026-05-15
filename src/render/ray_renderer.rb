@@ -12,7 +12,9 @@ class RayRenderer
   )
     @scene = scene
     @width = width.to_i
+    @width = 800 if @width <= 0
     @height = height.to_i
+    @height = 600 if @height <= 0
     @output_width = @width
     @output_height = @height
     @tile_origin_x = 0
@@ -25,7 +27,10 @@ class RayRenderer
       @output_width = @width - @tile_origin_x if @tile_origin_x + @output_width > @width
       @output_height = @height - @tile_origin_y if @tile_origin_y + @output_height > @height
     end
+    @output_width = 1 if @output_width <= 0
+    @output_height = 1 if @output_height <= 0
     @samples = samples.to_i
+    @samples = 1 if @samples <= 0
     @max_depth = max_depth.to_i
     if @max_depth < 1
       @max_depth = 1
