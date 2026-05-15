@@ -41,9 +41,35 @@ class PackageWorkflow
     values = Main.read_key_values(lockfile)
     scene_path = path + "/" + values["entry_scene"].to_s
     Main.verify_packaged_scene(scene_path, strict_scene)
-    Main.verify_package_lock(path, values)
+    verify_package_lock(path, values)
     puts "ok"
     Main::EXIT_SUCCESS
+  end
+
+  def self.verify_package_lock(path, values)
+    entry_scene = values["entry_scene"].to_s
+    raise "FILE: package lock missing entry_scene" if entry_scene.empty?
+    verify_locked_file(path, entry_scene, values["entry_scene_checksum"].to_s, "entry scene")
+    count = values["dependencies"].to_i
+    i = 0
+    while i < count
+      dependency_path = values["dependency_#{i}_path"].to_s
+      dependency_checksum = values["dependency_#{i}_checksum"].to_s
+      verify_locked_file(path, dependency_path, dependency_checksum, "dependency #{i}")
+      i += 1
+    end
+    true
+  end
+
+  def self.verify_locked_file(package_dir, relative_path, expected_checksum, label)
+    raise "FILE: package lock missing #{label} path" if relative_path.empty?
+    file = package_dir + "/" + relative_path
+    raise "FILE: packaged #{label} not found: #{file}" if !File.exist?(file)
+    actual = Main.file_checksum(file)
+    if !expected_checksum.empty? && actual != expected_checksum
+      raise "OUTPUT: packaged #{label} checksum mismatch: #{relative_path}"
+    end
+    true
   end
 end
 
