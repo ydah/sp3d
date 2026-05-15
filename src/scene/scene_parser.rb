@@ -371,6 +371,8 @@ class SceneParser
           packed1 = packed2
           i += 1
         end
+      elsif cmd == "g" || cmd == "o" || cmd == "s"
+        # Group, object, and smoothing declarations are accepted for compatibility.
       else
         scene.add_warning("unknown_obj_command:#{obj_path}:#{line_no}:#{cmd}")
       end
@@ -424,8 +426,11 @@ class SceneParser
     current = ""
     kd = Vec3.new(0.8, 0.8, 0.8)
     ke = Vec3.new(0.0, 0.0, 0.0)
+    ks = Vec3.new(0.0, 0.0, 0.0)
     ns = 0.0
     ni = 1.5
+    alpha = 1.0
+    illum = 2
     map_kd = ""
     line_no = 0
 
@@ -437,21 +442,36 @@ class SceneParser
       parts = tokenize_line(line)
       cmd = parts[0]
       if cmd == "newmtl"
-        add_current_mtl_material(scene, current, kd, ke, ns, ni, map_kd, mtl_path, line_no)
+        add_current_mtl_material(scene, current, kd, ke, ks, ns, ni, alpha, illum, map_kd, mtl_path, line_no)
         current = parts.length > 1 ? parts[1] : ""
         kd = Vec3.new(0.8, 0.8, 0.8)
         ke = Vec3.new(0.0, 0.0, 0.0)
+        ks = Vec3.new(0.0, 0.0, 0.0)
         ns = 0.0
         ni = 1.5
+        alpha = 1.0
+        illum = 2
         map_kd = ""
+      elsif cmd == "Ka" && parts.length >= 4
+        # Ambient color is accepted for MTL compatibility; direct lighting uses Kd/Ke.
       elsif cmd == "Kd" && parts.length >= 4
         kd = Vec3.new(parse_float(mtl_path, line_no, parts[1]), parse_float(mtl_path, line_no, parts[2]), parse_float(mtl_path, line_no, parts[3]))
       elsif cmd == "Ke" && parts.length >= 4
         ke = Vec3.new(parse_float(mtl_path, line_no, parts[1]), parse_float(mtl_path, line_no, parts[2]), parse_float(mtl_path, line_no, parts[3]))
+      elsif cmd == "Ks" && parts.length >= 4
+        ks = Vec3.new(parse_float(mtl_path, line_no, parts[1]), parse_float(mtl_path, line_no, parts[2]), parse_float(mtl_path, line_no, parts[3]))
       elsif cmd == "Ns" && parts.length >= 2
         ns = parse_float(mtl_path, line_no, parts[1])
       elsif cmd == "Ni" && parts.length >= 2
         ni = parse_float(mtl_path, line_no, parts[1])
+      elsif cmd == "d" && parts.length >= 2
+        alpha = parse_float(mtl_path, line_no, parts[1])
+      elsif cmd == "Tr" && parts.length >= 2
+        alpha = 1.0 - parse_float(mtl_path, line_no, parts[1])
+      elsif cmd == "illum" && parts.length >= 2
+        illum = parse_int(mtl_path, line_no, parts[1])
+      elsif cmd == "Tf" && parts.length >= 4
+        # Transmission filter is accepted; glass is approximated through Ni/alpha/illum.
       elsif cmd == "map_Kd" && parts.length >= 2
         map_kd = resolve_path(mtl_path, parts[1])
       else
@@ -459,25 +479,31 @@ class SceneParser
       end
     end
 
-    add_current_mtl_material(scene, current, kd, ke, ns, ni, map_kd, mtl_path, line_no)
+    add_current_mtl_material(scene, current, kd, ke, ks, ns, ni, alpha, illum, map_kd, mtl_path, line_no)
   end
 
-  def add_current_mtl_material(scene, name, kd, ke, ns, ni, map_kd, path, line_no)
+  def add_current_mtl_material(scene, name, kd, ke, ks, ns, ni, alpha, illum, map_kd, path, line_no)
     return if name.empty?
     return if scene.has_material?(name)
 
     emission = ke.max_component
+    specular = ks.max_component
     kind = Material::KIND_LAMBERT
     if emission > 0.0
       kind = Material::KIND_EMISSIVE
+    elsif alpha < 0.999 || illum == 4 || illum == 6 || illum == 7 || illum == 9
+      kind = Material::KIND_GLASS
     elsif ns >= 200.0
       kind = Material::KIND_METAL
+    elsif specular >= 0.75
+      kind = Material::KIND_MIRROR
     end
 
     roughness = 1.0 - ns / 1000.0
     roughness = 0.0 if roughness < 0.0
     roughness = 1.0 if roughness > 1.0
-    reflectivity = 1.0 - roughness
+    reflectivity = specular
+    reflectivity = 1.0 - roughness if reflectivity <= 0.0
     reflectivity = 0.0 if kind == Material::KIND_LAMBERT
 
     scene.add_material(name, kd.x, kd.y, kd.z, kind, roughness, reflectivity, ni, emission)
@@ -495,36 +521,12 @@ class SceneParser
     end
     scene.add_dependency("texture", texture_path)
 
-    text = File.read(texture_path)
-    tokens = []
-    text.to_s.each_line do |raw_line|
-      line = strip_inline_comment(raw_line.to_s).strip
-      next if line.empty?
-      parts = tokenize_line(line)
-      i = 0
-      while i < parts.length
-        tokens << parts[i]
-        i += 1
-      end
-    end
-
-    if tokens.length < 4 || tokens[0] != "P3"
-      scene_error("#{texture_path}:1: only text P3 PPM textures are supported")
-    end
-
-    width = parse_int(texture_path, 1, tokens[1])
-    height = parse_int(texture_path, 1, tokens[2])
-    max_value = parse_float(texture_path, 1, tokens[3])
-    expected = width * height * 3
-    if tokens.length - 4 < expected
-      scene_error("#{texture_path}:1: missing texture pixel data")
-    end
-
+    image = PPMReader.read(texture_path)
     texture = Texture.new(name, Texture::KIND_PPM)
-    texture.configure_ppm(width, height, scale)
+    texture.configure_ppm(image.width, image.height, scale)
     i = 0
-    while i < expected
-      texture.add_pixel_value(parse_float(texture_path, 1, tokens[i + 4]) / max_value)
+    while i < image.pixels.length
+      texture.add_pixel_value(image.pixels[i])
       i += 1
     end
 
