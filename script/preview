@@ -8,25 +8,67 @@ if ARGV.length < 2
 end
 
 output = ARGV[-1]
-inputs = ARGV[0, ARGV.length - 1]
+raw_inputs = ARGV[0, ARGV.length - 1]
+
+def escape_html(value)
+  value.to_s.gsub("&", "&amp;").gsub("<", "&lt;").gsub(">", "&gt;").gsub("\"", "&quot;")
+end
+
+def escape_template(value)
+  value.to_s.gsub("\\", "\\\\").gsub("`", "\\`").gsub("${", "\\${")
+end
+
+def manifest_inputs(path)
+  return [path] unless path.end_with?(".manifest.txt") || path.end_with?(".manifest")
+  return [path] unless File.exist?(path)
+
+  dir = File.dirname(path)
+  values = []
+  File.readlines(path).each do |line|
+    text = line.strip
+    next if text.empty? || text.start_with?("#")
+    key, value = text.split("=", 2)
+    next if value.nil? || value.empty?
+    if key == "output" || key == "image" || key.start_with?("frame_") || key.start_with?("tile_")
+      next unless value.end_with?(".ppm")
+      candidate = value.start_with?("/") ? value : value
+      candidate = File.expand_path(value, dir) if !File.exist?(candidate)
+      values << candidate
+    end
+  end
+  values.empty? ? [path] : values
+end
+
+inputs = raw_inputs.flat_map { |input| manifest_inputs(input) }
 items = inputs.map do |input|
   data = File.read(input)
   {
     "name" => input,
-    "ppm" => data.gsub("\\", "\\\\").gsub("`", "\\`").gsub("${", "\\${")
+    "name_js" => escape_template(input),
+    "ppm" => escape_template(data)
   }
 end
 
 cards = items.each_with_index.map do |item, i|
   <<~HTML
     <section class="card">
-      <h2>#{item["name"]}</h2>
+      <h2>#{escape_html(item["name"])}</h2>
       <canvas id="preview#{i}"></canvas>
     </section>
   HTML
 end.join("\n")
 
-payload = items.map { |item| "{name: `#{item["name"]}`, ppm: `#{item["ppm"]}`}" }.join(",\n")
+if items.length >= 2
+  cards += <<~HTML
+    <section class="card diff-card">
+      <h2>diff: #{escape_html(items[0]["name"])} vs #{escape_html(items[1]["name"])}</h2>
+      <canvas id="diff"></canvas>
+      <p id="diffStats"></p>
+    </section>
+  HTML
+end
+
+payload = items.map { |item| "{name: `#{item["name_js"]}`, ppm: `#{item["ppm"]}`}" }.join(",\n")
 
 html = <<~HTML
   <!doctype html>
@@ -41,6 +83,7 @@ html = <<~HTML
     .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 22px; }
     .card { border: 1px solid var(--line); background: color-mix(in srgb, var(--panel), transparent 8%); padding: 16px; box-shadow: 0 30px 90px rgba(0,0,0,.35); }
     .card h2 { font-size: 15px; color: var(--muted); overflow-wrap: anywhere; }
+    .diff-card { grid-column: 1 / -1; }
     canvas { width: 100%; image-rendering: pixelated; background: #000; }
   </style>
   <main>
@@ -54,27 +97,70 @@ html = <<~HTML
     const items = [
       #{payload}
     ];
-    function draw(canvas, ppm) {
+    function parsePpm(ppm) {
       const tokens = ppm.replace(/#[^\\n]*/g, "").trim().split(/\\s+/);
       if (tokens[0] !== "P3") throw new Error("preview supports P3 PPM");
       const width = Number(tokens[1]);
       const height = Number(tokens[2]);
       const max = Number(tokens[3]);
+      const pixels = [];
+      let source = 4;
+      while (source < tokens.length) {
+        pixels.push(Math.round(Number(tokens[source++]) / max * 255));
+      }
+      return { width, height, max, pixels };
+    }
+    function draw(canvas, ppm) {
+      const parsed = parsePpm(ppm);
+      const width = parsed.width;
+      const height = parsed.height;
       canvas.width = width;
       canvas.height = height;
       const ctx = canvas.getContext("2d");
       const image = ctx.createImageData(width, height);
-      let source = 4;
+      let source = 0;
       let target = 0;
       while (target < image.data.length) {
-        image.data[target++] = Math.round(Number(tokens[source++]) / max * 255);
-        image.data[target++] = Math.round(Number(tokens[source++]) / max * 255);
-        image.data[target++] = Math.round(Number(tokens[source++]) / max * 255);
+        image.data[target++] = parsed.pixels[source++];
+        image.data[target++] = parsed.pixels[source++];
+        image.data[target++] = parsed.pixels[source++];
         image.data[target++] = 255;
       }
       ctx.putImageData(image, 0, 0);
     }
+    function drawDiff(canvas, statsNode, ppmA, ppmB) {
+      const a = parsePpm(ppmA);
+      const b = parsePpm(ppmB);
+      if (a.width !== b.width || a.height !== b.height) {
+        statsNode.textContent = `dimension mismatch: ${a.width}x${a.height} vs ${b.width}x${b.height}`;
+        return;
+      }
+      canvas.width = a.width;
+      canvas.height = a.height;
+      const ctx = canvas.getContext("2d");
+      const image = ctx.createImageData(a.width, a.height);
+      let total = 0;
+      let maxError = 0;
+      let source = 0;
+      let target = 0;
+      while (source < a.pixels.length) {
+        const dr = Math.abs(a.pixels[source] - b.pixels[source]);
+        const dg = Math.abs(a.pixels[source + 1] - b.pixels[source + 1]);
+        const db = Math.abs(a.pixels[source + 2] - b.pixels[source + 2]);
+        const err = dr + dg + db;
+        total += err;
+        if (err > maxError) maxError = err;
+        image.data[target++] = Math.min(255, err * 8);
+        image.data[target++] = Math.min(255, dg * 4);
+        image.data[target++] = Math.min(255, db * 4);
+        image.data[target++] = 255;
+        source += 3;
+      }
+      ctx.putImageData(image, 0, 0);
+      statsNode.textContent = `pixels=${a.width * a.height} total_diff=${total} max_pixel_error=${maxError}`;
+    }
     items.forEach((item, i) => draw(document.getElementById(`preview${i}`), item.ppm));
+    if (items.length >= 2) drawDiff(document.getElementById("diff"), document.getElementById("diffStats"), items[0].ppm, items[1].ppm);
   </script>
 HTML
 

@@ -1,0 +1,10 @@
+# Disable selected `sp3d lint` warnings.
+# Copy this file and pass it with `--lint-rules PATH`.
+
+# disable=unused_material
+# disable=unused_texture
+# disable=no_lights
+# disable=unsupported_format_version
+# disable=unknown_obj_command
+# disable=unknown_mtl_command
+# disable=parser_warning

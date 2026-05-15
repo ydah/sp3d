@@ -74,7 +74,7 @@ def unit_smoke
 
   filtered = "#{OUT}/filtered.ppm"
   accumulation = "#{OUT}/accum.ppm"
-  run("#{BIN} render scenes/spheres.sp3d -o #{filtered} -w 16 -h 16 --samples 1 --denoise box --accumulate #{accumulation}")
+  run("#{BIN} render scenes/spheres.sp3d -o #{filtered} -w 16 -h 16 --samples 1 --denoise box --accumulate #{accumulation} --accumulate-strict")
   run("#{BIN} render scenes/spheres.sp3d -o #{filtered} -w 16 -h 16 --samples 1 --denoise box --accumulate #{accumulation}")
   raise "empty filtered output" if File.read(filtered).empty?
 
@@ -141,6 +141,10 @@ def parser_warning_smoke
   ].join("\n") + "\n")
   lint = `#{BIN} lint #{scene}`
   raise "parser warning missing from lint" unless lint.include?("warning=unknown_obj_command")
+  rules = "#{OUT}/lint_rules.txt"
+  File.write(rules, "disable=unknown_obj_command\n")
+  filtered_lint = `#{BIN} lint #{scene} --lint-rules #{rules}`
+  raise "lint rule did not suppress parser warning" if filtered_lint.include?("warning=unknown_obj_command")
   strict_ok = system("#{BIN} validate #{scene} --strict-scene > #{OUT}/warning_strict.out 2>&1")
   raise "strict scene should reject parser warnings" if strict_ok
 end

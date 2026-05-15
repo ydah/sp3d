@@ -5,13 +5,49 @@ require "fileutils"
 require "base64"
 
 if ARGV.length != 2
-  warn "usage: script/import_gltf INPUT.gltf OUTPUT.obj"
+  warn "usage: script/import_gltf INPUT.gltf|INPUT.glb OUTPUT.obj"
   exit 1
 end
 
 input = ARGV[0]
 output = ARGV[1]
-root = JSON.parse(File.read(input))
+
+def load_gltf(input)
+  return [JSON.parse(File.read(input)), nil] unless input.downcase.end_with?(".glb")
+
+  data = File.binread(input)
+  if data.bytesize < 20
+    warn "invalid GLB: file too small"
+    exit 2
+  end
+  magic, version, total_length = data.byteslice(0, 12).unpack("A4V2")
+  if magic != "glTF" || version != 2 || total_length > data.bytesize
+    warn "only GLB v2 is supported"
+    exit 2
+  end
+
+  json = nil
+  bin = nil
+  offset = 12
+  while offset + 8 <= total_length
+    chunk_length, chunk_type = data.byteslice(offset, 8).unpack("V2")
+    offset += 8
+    chunk = data.byteslice(offset, chunk_length)
+    offset += chunk_length
+    if chunk_type == 0x4E4F534A
+      json = chunk
+    elsif chunk_type == 0x004E4942
+      bin = chunk
+    end
+  end
+  if json.nil?
+    warn "GLB is missing JSON chunk"
+    exit 2
+  end
+  [JSON.parse(json), bin]
+end
+
+root, glb_binary = load_gltf(input)
 dir = File.dirname(input)
 buffers = []
 (root["buffers"] || []).each do |buffer|
@@ -19,11 +55,30 @@ buffers = []
   if uri.start_with?("data:")
     buffers << Base64.decode64(uri.split(",", 2)[1].to_s)
   elsif uri.empty?
-    warn "GLB binary chunk buffers are not supported by this JSON importer"
-    exit 2
+    if glb_binary.nil?
+      warn "empty buffer URI requires GLB binary chunk"
+      exit 2
+    end
+    buffers << glb_binary
   else
     buffers << File.binread(File.join(dir, uri))
   end
+end
+
+def component_size(component_type)
+  return 1 if component_type == 5121
+  return 2 if component_type == 5123
+  return 4 if component_type == 5125 || component_type == 5126
+  warn "unsupported accessor component type: #{component_type}"
+  exit 2
+end
+
+def type_components(type)
+  return 2 if type == "VEC2"
+  return 3 if type == "VEC3"
+  return 1 if type == "SCALAR"
+  warn "unsupported accessor type: #{type}"
+  exit 2
 end
 
 def accessor_bytes(root, buffers, accessor_index)
@@ -31,7 +86,10 @@ def accessor_bytes(root, buffers, accessor_index)
   view = root["bufferViews"][accessor["bufferView"]]
   data = buffers[view["buffer"]]
   offset = view.fetch("byteOffset", 0) + accessor.fetch("byteOffset", 0)
-  [data, offset, accessor["count"], accessor["componentType"], accessor["type"]]
+  component_type = accessor["componentType"]
+  type = accessor["type"]
+  stride = view.fetch("byteStride", component_size(component_type) * type_components(type))
+  [data, offset, accessor["count"], component_type, type, stride]
 end
 
 def read_float(data, offset)
@@ -39,7 +97,7 @@ def read_float(data, offset)
 end
 
 def read_vec2(root, buffers, accessor_index)
-  data, offset, count, component_type, type = accessor_bytes(root, buffers, accessor_index)
+  data, offset, count, component_type, type, stride = accessor_bytes(root, buffers, accessor_index)
   if component_type != 5126 || type != "VEC2"
     warn "only FLOAT VEC2 accessors are supported for TEXCOORD_0"
     exit 2
@@ -47,7 +105,7 @@ def read_vec2(root, buffers, accessor_index)
   values = []
   i = 0
   while i < count
-    p = offset + i * 8
+    p = offset + i * stride
     values << [read_float(data, p), read_float(data, p + 4)]
     i += 1
   end
@@ -55,7 +113,7 @@ def read_vec2(root, buffers, accessor_index)
 end
 
 def read_vec3(root, buffers, accessor_index, label)
-  data, offset, count, component_type, type = accessor_bytes(root, buffers, accessor_index)
+  data, offset, count, component_type, type, stride = accessor_bytes(root, buffers, accessor_index)
   if component_type != 5126 || type != "VEC3"
     warn "only FLOAT VEC3 #{label} accessors are supported"
     exit 2
@@ -63,7 +121,7 @@ def read_vec3(root, buffers, accessor_index, label)
   values = []
   i = 0
   while i < count
-    p = offset + i * 12
+    p = offset + i * stride
     values << [read_float(data, p), read_float(data, p + 4), read_float(data, p + 8)]
     i += 1
   end
@@ -82,11 +140,16 @@ uvs = []
 faces = []
 (root["meshes"] || []).each do |mesh|
   (mesh["primitives"] || []).each do |primitive|
+    if primitive.fetch("mode", 4) != 4
+      warn "only TRIANGLES primitives are supported"
+      exit 2
+    end
     attributes = primitive.fetch("attributes", {})
     position_accessor = attributes["POSITION"]
     next if position_accessor.nil?
-    material = root.fetch("materials", [])[primitive["material"].to_i]
-    material_name = material ? material.fetch("name", "material_#{primitive["material"]}") : "default"
+    material_index = primitive["material"]
+    material = material_index.nil? ? nil : root.fetch("materials", [])[material_index.to_i]
+    material_name = material ? material.fetch("name", "material_#{material_index}") : "default"
     base = vertices.length
     normal_base = normals.length
     uv_base = uvs.length
@@ -97,12 +160,12 @@ faces = []
     count = positions.length
     index_accessor = primitive["indices"]
     if index_accessor
-      idata, ioffset, icount, icomponent, = accessor_bytes(root, buffers, index_accessor)
+      idata, ioffset, icount, icomponent, _itype, istride = accessor_bytes(root, buffers, index_accessor)
       i = 0
       while i + 2 < icount
-        a = read_index(idata, ioffset + i * (icomponent == 5125 ? 4 : 2), icomponent)
-        b = read_index(idata, ioffset + (i + 1) * (icomponent == 5125 ? 4 : 2), icomponent)
-        c = read_index(idata, ioffset + (i + 2) * (icomponent == 5125 ? 4 : 2), icomponent)
+        a = read_index(idata, ioffset + i * istride, icomponent)
+        b = read_index(idata, ioffset + (i + 1) * istride, icomponent)
+        c = read_index(idata, ioffset + (i + 2) * istride, icomponent)
         faces << [base + a + 1, base + b + 1, base + c + 1, uv_base + a + 1, uv_base + b + 1, uv_base + c + 1, normal_base + a + 1, normal_base + b + 1, normal_base + c + 1, material_name, attributes["TEXCOORD_0"] ? 1 : 0, attributes["NORMAL"] ? 1 : 0]
         i += 3
       end

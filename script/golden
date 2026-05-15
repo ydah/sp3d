@@ -1,0 +1,97 @@
+#!/usr/bin/env ruby
+
+require "fileutils"
+
+MANIFEST = "test/golden_manifest.txt"
+BIN = ENV.fetch("SP3D_BIN", "ruby build/sp3d_all.rb")
+
+def usage
+  warn "usage: script/golden check|update|list [manifest]"
+  exit 1
+end
+
+def shell_quote(value)
+  "'" + value.to_s.gsub("'", "'\\\\''") + "'"
+end
+
+def run_command(command)
+  ok = system(command)
+  raise "command failed: #{command}" unless ok
+end
+
+def ensure_bundle
+  run_command("ruby build/bundle.rb > build/sp3d_all.rb") if BIN == "ruby build/sp3d_all.rb"
+end
+
+def read_manifest(path)
+  entries = []
+  File.readlines(path).each_with_index do |line, index|
+    text = line.strip
+    next if text.empty? || text.start_with?("#")
+    parts = text.split(/\s+/, 5)
+    raise "invalid manifest line #{index + 1}: #{line}" if parts.length < 4
+    entries << {
+      scene: parts[0],
+      golden: parts[1],
+      width: parts[2],
+      height: parts[3],
+      args: parts[4].to_s
+    }
+  end
+  entries
+end
+
+def render_command(entry, output)
+  [
+    BIN,
+    "render",
+    shell_quote(entry[:scene]),
+    "-o",
+    shell_quote(output),
+    "-w",
+    shell_quote(entry[:width]),
+    "-h",
+    shell_quote(entry[:height]),
+    entry[:args]
+  ].join(" ").strip
+end
+
+def update(entries)
+  ensure_bundle
+  entries.each do |entry|
+    FileUtils.mkdir_p(File.dirname(entry[:golden]))
+    run_command(render_command(entry, entry[:golden]))
+    puts "updated #{entry[:golden]}"
+  end
+end
+
+def check(entries)
+  ensure_bundle
+  tolerance = ENV.fetch("GOLDEN_TOLERANCE", "0")
+  out_dir = ENV.fetch("GOLDEN_OUT", "/tmp/sp3d_golden")
+  FileUtils.rm_rf(out_dir)
+  FileUtils.mkdir_p(out_dir)
+  entries.each_with_index do |entry, index|
+    raise "missing golden: #{entry[:golden]}" unless File.exist?(entry[:golden])
+    current = File.join(out_dir, "current_#{index}.ppm")
+    run_command(render_command(entry, current))
+    run_command("ruby test/compare_ppm.rb --tolerance #{shell_quote(tolerance)} #{shell_quote(entry[:golden])} #{shell_quote(current)}")
+  end
+  puts "golden check passed"
+end
+
+action = ARGV[0] || usage
+manifest = ARGV[1] || MANIFEST
+entries = read_manifest(manifest)
+
+if action == "check"
+  check(entries)
+elsif action == "update"
+  update(entries)
+elsif action == "list"
+  entries.each do |entry|
+    puts "#{entry[:scene]} -> #{entry[:golden]} #{entry[:width]}x#{entry[:height]} #{entry[:args]}"
+  end
+else
+  usage
+end

@@ -14,7 +14,7 @@ endif
 COMPARE = ruby test/compare_ppm.rb
 CHECK_TOLERANCE = 0
 
-.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-spinel test-spinel-p6 compare-spheres validate-scenes test-suite full-check clean check-vendor check release bench-suite
+.PHONY: bundle native spinel-compile-check spinel-compat run test-cruby test-spinel test-spinel-p6 compare-spheres validate-scenes test-suite golden-check golden-update full-check clean check-vendor check release bench-suite
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -72,6 +72,12 @@ validate-scenes:
 
 test-suite:
 	ruby test/run_tests.rb
+
+golden-check: bundle
+	script/golden check
+
+golden-update: bundle
+	script/golden update
 
 full-check:
 	$(MAKE) bundle

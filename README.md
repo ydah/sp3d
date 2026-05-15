@@ -28,12 +28,13 @@ SPINEL_BIN=../spinel/spinel make release
 - hard and sampled soft shadows
 - sky gradient backgrounds
 - OBJ/MTL import with `v`, `vt`, `vn`, `g`, `o`, `s`, `usemtl`, `mtllib`, polygon triangulation, and `map_Kd`
+- external glTF/GLB to OBJ import helper for triangle meshes
 - checker and bilinear P3/P6 PPM textures with PNG/JPEG import helper
 - environment maps, alpha cutouts, normal/bump maps, and animation camera paths
 - sphere and triangle BVH acceleration
 - point, directional, and rectangular area lights
-- exposure, gamma, Reinhard/ACES tone mapping, deterministic seed, stratified sampling, diffuse bounces, accumulation, box denoise, progress output, and adaptive sampling
-- scene `lint` and `inspect`
+- exposure, gamma, Reinhard/ACES tone mapping, deterministic seed, stratified sampling, diffuse bounces, strict accumulation resume, box denoise, progress output, and adaptive sampling
+- scene `lint` and `inspect` with optional lint rule suppression
 - structure-preserving dependency packaging with lockfiles, tiled rendering with resume, tile stitching, render manifests, and release scripts
 - P3 text PPM output and P6 binary PPM output
 
@@ -41,14 +42,14 @@ SPINEL_BIN=../spinel/spinel make release
 
 ```bash
 ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 1
-ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 8 --denoise box --accumulate out/spheres.accum.ppm
+ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 8 --denoise box --accumulate out/spheres.accum.ppm --accumulate-strict
 ruby build/sp3d_all.rb render scenes/reflections.sp3d -o out/reflections.ppm -w 800 -h 600 --samples 1 --max-depth 2 --shadow-samples 4
 ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced.ppm -w 800 -h 600 --samples 8 --max-depth 4 --shadow-samples 8 --tone-map reinhard --adaptive-threshold 0.01 --sampler stratified --diffuse-bounces 1 --progress --manifest out/advanced.manifest.txt --seed 42
 ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced_tile.ppm -w 800 -h 600 --tile-size 256 --tile-x 1 --tile-y 0
 ruby build/sp3d_all.rb render-tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm -w 800 -h 600 --tile-size 256 --jobs 4 --resume --manifest out/advanced_tiles.manifest.txt
 ruby build/sp3d_all.rb animate scenes/spheres.sp3d --frames 120 --frame-template out/turntable_%f.ppm -w 800 -h 600 --samples 4 --manifest out/turntable.manifest.txt --resume
 ruby build/sp3d_all.rb validate scenes/spheres.sp3d
-ruby build/sp3d_all.rb lint scenes/advanced.sp3d
+ruby build/sp3d_all.rb lint scenes/advanced.sp3d --lint-rules config/lint_rules.example.txt
 ruby build/sp3d_all.rb inspect scenes/advanced.sp3d
 ruby build/sp3d_all.rb explain-scene scenes/advanced.sp3d
 ruby build/sp3d_all.rb package scenes/advanced.sp3d -o out/package --verify
@@ -194,6 +195,7 @@ SPINEL_BIN=../spinel/spinel make full-check
 ```bash
 ruby test/compare_ppm.rb --tolerance 0 out/cruby.ppm out/spinel.ppm
 ruby test/run_tests.rb
+ruby script/golden check
 ruby test/update_fixtures.rb
 ```
 
@@ -205,6 +207,8 @@ make validate-scenes
 make test-spinel
 make test-spinel-p6
 make test-suite
+make golden-check
+make golden-update
 make full-check
 make check
 make release
@@ -218,15 +222,20 @@ Utility scripts:
 script/render_tiles scenes/advanced.sp3d -o out/advanced_tiled.ppm --tile-size 256 --jobs 4 --resume --manifest out/advanced_tiles.manifest.txt --tone-map reinhard --sampler stratified --seed 42
 script/bench_suite --output out/bench.tsv
 script/bench_suite --baseline out/bench_baseline.tsv --output out/bench_current.tsv --max-regression 10
-script/import_gltf assets/model.gltf assets/model.obj
+script/import_gltf assets/model.glb assets/model.obj
 script/import_texture assets/source.png assets/textures/source.ppm
 script/convert_ppm out/spheres.ppm out/spheres.png
 script/preview out/spheres.ppm out/advanced.ppm out/preview.html
+script/preview out/advanced.manifest.txt out/preview.html
 ```
 
 `package` preserves the dependency directory structure under the package directory, rewrites `.sp3d`, `.obj`, and `.mtl` references to remain relative inside the package, writes `sp3d.lock`, and can verify the packaged scene with `--verify`. Render manifests include checksums for reproducibility. `render-tiles` in the Spinel-compatible binary uses safe sequential rendering, while `script/render_tiles` provides CRuby shell-level parallelism with `--jobs`. `stitch` supports smaller edge tiles from non-divisible image sizes.
 
-`script/import_gltf` is a lightweight glTF-to-OBJ helper for external `.bin` buffers with triangle POSITION/index data. It intentionally stays outside the Spinel runtime because JSON and binary glTF handling are toolchain concerns, not renderer core concerns.
+`script/import_gltf` is a lightweight glTF/GLB-to-OBJ helper for external `.bin`, data URI, and GLB binary buffers with triangle POSITION/index data. It intentionally stays outside the Spinel runtime because JSON and binary glTF handling are toolchain concerns, not renderer core concerns.
+
+Lint rule files support `disable=unused_material`, `disable=unused_texture`, `disable=no_lights`, `disable=unsupported_format_version`, `disable=unknown_obj_command`, `disable=unknown_mtl_command`, and `disable=parser_warning`.
+
+`script/golden check` renders the entries in `test/golden_manifest.txt` and compares them with fixtures. `script/golden update` regenerates those fixtures. Set `SP3D_BIN=./sp3d` to run the same golden workflow against a Spinel-built binary.
 
 Animation camera path files use one camera per line:
 
