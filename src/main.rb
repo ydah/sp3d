@@ -382,29 +382,11 @@ class Main
   end
 
   def self.render_scene_to_file(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, strict_scene, stats, manifest, denoise = "none", accumulate = "", accumulate_strict = false)
-    scene_file = scene_file.to_s
-    output = output.to_s
-    mode = mode.to_s
-    output_format = output_format.to_s
-    tone_map = tone_map.to_s
-    sampler = sampler.to_s
-    manifest = manifest.to_s
-    denoise = denoise.to_s
-    accumulate = accumulate.to_s
     scene = SceneParser.new.parse(scene_file, strict_scene)
     render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise, accumulate, accumulate_strict)
   end
 
   def self.render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise = "none", accumulate = "", accumulate_strict = false)
-    scene_file = scene_file.to_s
-    output = output.to_s
-    mode = mode.to_s
-    output_format = output_format.to_s
-    tone_map = tone_map.to_s
-    sampler = sampler.to_s
-    manifest = manifest.to_s
-    denoise = denoise.to_s
-    accumulate = accumulate.to_s
     width = 800 if width <= 0
     height = 600 if height <= 0
     samples = 1 if samples <= 0
@@ -598,7 +580,7 @@ class Main
     puts "area_lights=#{scene.area_lights.length}"
     i = 0
     while i < scene.material_count
-      puts "material_#{i}=#{scene.material_name(i)},kind=#{material_kind_name(scene.material_kind(i))},texture=#{scene.material_texture_index(i)}"
+      puts "material_" + i.to_s + "=" + scene.material_name(i).to_s + ",kind=" + material_kind_name(scene.material_kind(i)).to_s + ",texture=" + scene.material_texture_index(i).to_s
       i += 1
     end
     i = 0
@@ -609,7 +591,7 @@ class Main
     end
     i = 0
     while i < scene.dependency_count
-      puts "dependency_#{i}=#{scene.dependency_kind(i)}:#{scene.dependency_path(i)}"
+      puts "dependency_" + i.to_s + "=" + scene.dependency_kind(i).to_s + ":" + scene.dependency_path(i).to_s
       i += 1
     end
   end
@@ -621,12 +603,12 @@ class Main
     end
     i = 0
     while i < scene.material_count
-      puts "warning=unused_material:#{scene.material_name(i)}" if !scene.material_used?(i) && rules.enabled?("unused_material")
+      puts "warning=unused_material:" + scene.material_name(i).to_s if !scene.material_used?(i) && rules.enabled?("unused_material")
       i += 1
     end
     i = 0
     while i < scene.texture_count
-      puts "warning=unused_texture:#{scene.texture_name(i)}" if !scene.texture_used?(i) && rules.enabled?("unused_texture")
+      puts "warning=unused_texture:" + scene.texture_name(i).to_s if !scene.texture_used?(i) && rules.enabled?("unused_texture")
       i += 1
     end
     i = 0
