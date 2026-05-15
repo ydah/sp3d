@@ -35,8 +35,9 @@ class PackageWorkflow
     end
     values = Main.read_key_values(lockfile)
     scene_path = path + "/" + values["entry_scene"].to_s
-    Main.verify_packaged_scene(scene_path, strict_scene)
     verify_package_lock(path, values)
+    detect_include_cycles(path, scene_path)
+    Main.verify_packaged_scene(scene_path, strict_scene)
     verify_packaged_dependencies(path, scene_path, strict_scene)
     puts "ok"
     Main::EXIT_SUCCESS
@@ -74,6 +75,8 @@ class PackageWorkflow
     scene = SceneParser.new.parse(scene_path, strict_scene)
     root = normalize_package_path(package_dir)
     parent = Main.parent_dir(scene_path)
+    seen = []
+    duplicate_count = 0
     i = 0
     while i < scene.dependency_count
       dependency = scene.dependency_path(i).to_s
@@ -87,9 +90,56 @@ class PackageWorkflow
         raise "FILE: packaged dependency escapes package: #{dependency}"
       end
       raise "FILE: packaged dependency not found: #{full_path}" if !File.exist?(full_path)
+      if seen.include?(normalized)
+        duplicate_count += 1
+      else
+        seen << normalized
+      end
       i += 1
     end
+    puts "duplicate_dependencies=#{duplicate_count}" if duplicate_count > 0
     true
+  end
+
+  def self.detect_include_cycles(package_dir, scene_path)
+    visit_scene_includes(package_dir, scene_path, [])
+    true
+  end
+
+  def self.visit_scene_includes(package_dir, scene_path, stack)
+    root = normalize_package_path(package_dir)
+    normalized = normalize_package_path(scene_path)
+    if normalized != root && !normalized.start_with?(root + "/")
+      raise "FILE: packaged include escapes package: #{scene_path}"
+    end
+    raise "FILE: packaged scene not found: #{scene_path}" if !File.exist?(scene_path)
+    if stack.include?(normalized)
+      raise "SCENE: include cycle detected: #{(stack + [normalized]).join(" -> ")}"
+    end
+    stack << normalized
+    parent = Main.parent_dir(scene_path)
+    text = File.read(scene_path)
+    text.to_s.each_line do |raw|
+      line = strip_package_comment(raw.to_s).strip
+      next if line.empty?
+      next if !line.start_with?("include ")
+      parts = line.split(" ")
+      next if parts.length < 2
+      child = parts[1].to_s
+      child_path = child
+      if !child.start_with?("/")
+        child_path = parent.empty? ? child : parent + "/" + child
+      end
+      visit_scene_includes(package_dir, child_path, stack)
+    end
+    stack.pop
+    true
+  end
+
+  def self.strip_package_comment(line)
+    idx = line.index("#")
+    return line if idx.nil?
+    line[0, idx]
   end
 
   def self.unsafe_package_path?(path)
