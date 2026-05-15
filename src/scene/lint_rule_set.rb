@@ -8,7 +8,7 @@ class LintRuleSet
     return rules if path.nil? || path.empty?
     raise "FILE: lint rules not found: #{path}" if !File.exist?(path)
 
-    File.readlines(path).each do |line|
+    File.read(path).to_s.each_line do |line|
       text = line.strip
       next if text.empty? || text.start_with?("#")
 

@@ -268,7 +268,7 @@ class Main
     ensure_dir(tile_dir)
     pattern = tile_dir + "/tile_%x_%y.ppm"
 
-    pending_tiles = []
+    pending_count = 0
     y = 0
     while y < tiles_y
       x = 0
@@ -279,43 +279,27 @@ class Main
         if safe_resume
           puts "skip tile #{x},#{y}"
         else
-          pending_tiles << [x, y, tile, tile_manifest]
+          tile_scene = SceneParser.new.parse(scene_file, strict_scene)
+          render_prepared_scene_to_file(
+            tile_scene, scene_file, tile, width, height, samples, max_depth, mode, output_format,
+            shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
+            adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, x, y,
+            stats, tile_manifest, denoise.to_s,
+            tile_accumulation_path(accumulate.to_s, tile), accumulate_strict
+          )
+          pending_count += 1
         end
         x += 1
       end
       y += 1
     end
-    render_tile_jobs(pending_tiles, jobs, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x, strict_scene, stats, denoise.to_s, accumulate.to_s, accumulate_strict)
+    puts "jobs_fallback=sequential requested=#{jobs}" if pending_count > 0 && jobs > 1
 
     status = run_stitch(pattern, output, tiles_x, tiles_y, output_format)
     return status if status != EXIT_SUCCESS
     manifest = output + ".manifest.txt" if manifest.empty?
     write_tile_aggregate_manifest(manifest, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs)
     EXIT_SUCCESS
-  end
-
-  def self.render_tile_jobs(pending_tiles, jobs, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x, strict_scene, stats, denoise, accumulate, accumulate_strict)
-    return if pending_tiles.empty?
-    i = 0
-    while i < pending_tiles.length
-      render_tile_job(pending_tiles[i], scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x, strict_scene, stats, denoise, accumulate, accumulate_strict)
-      i += 1
-    end
-    puts "jobs_fallback=sequential requested=#{jobs}" if jobs > 1
-  end
-
-  def self.render_tile_job(job, scene_file, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tiles_x, strict_scene, stats, denoise, accumulate, accumulate_strict)
-    x = job[0]
-    y = job[1]
-    tile = job[2].to_s
-    tile_manifest = job[3].to_s
-    render_scene_to_file(
-      scene_file, tile, width, height, samples, max_depth, mode, output_format,
-      shadow_samples, exposure, gamma, tone_map, seed + y * tiles_x + x,
-      adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, x, y,
-      strict_scene, stats, tile_manifest, denoise.to_s,
-      tile_accumulation_path(accumulate.to_s, tile), accumulate_strict
-    )
   end
 
   def self.tile_accumulation_path(base, tile)
@@ -379,11 +363,6 @@ class Main
       File.write(manifest, lines.join("\n") + "\n")
     end
     EXIT_SUCCESS
-  end
-
-  def self.render_scene_to_file(scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, strict_scene, stats, manifest, denoise = "none", accumulate = "", accumulate_strict = false)
-    scene = SceneParser.new.parse(scene_file, strict_scene)
-    render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise, accumulate, accumulate_strict)
   end
 
   def self.render_prepared_scene_to_file(scene, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, progress, sampler, diffuse_bounces, tile_size, tile_x, tile_y, stats, manifest, denoise = "none", accumulate = "", accumulate_strict = false)
@@ -780,6 +759,7 @@ class Main
       i += 1
     end
     File.write(path, lines.join("\n") + "\n")
+    true
   end
 
   def self.verify_packaged_scene(package_scene, strict_scene)
@@ -835,6 +815,7 @@ class Main
     raise "FILE: failed to read package dependency: #{src}" if data.nil?
     ensure_parent_dir(dst)
     File.write(dst, data)
+    true
   end
 
   def self.copy_package_dependency(src, dst, output_dir)
@@ -845,6 +826,7 @@ class Main
       data = rewrite_package_references(data, src, dst, output_dir)
     end
     File.write(dst, data)
+    true
   end
 
   def self.package_rewritable?(path)
@@ -1061,6 +1043,7 @@ class Main
     lines << "accumulated_frames=#{frames}"
     lines << "render_signature=#{signature}" if !signature.empty?
     File.write(path, lines.join("\n") + "\n")
+    true
   end
 
   def self.run_explain_scene(path, strict_scene)
@@ -1203,10 +1186,10 @@ class Main
 
   def self.ensure_dir(path)
     return if path.empty? || path == "."
-    return if File.directory?(path)
-    parent = parent_dir(path)
-    ensure_dir(parent)
-    Dir.mkdir(path)
+    return if File.exist?(path)
+    ok = system("mkdir", "-p", path)
+    raise "FILE: failed to create directory: #{path}" if !ok
+    true
   end
 
   def self.parent_dir(path)
@@ -1248,6 +1231,7 @@ class Main
     lines << "hits=#{stats.hit_count}"
     lines << "pixels=#{stats.pixels}"
     File.write(path, lines.join("\n") + "\n")
+    true
   end
 
   def self.write_tile_aggregate_manifest(path, scene_file, output, width, height, samples, max_depth, mode, output_format, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces, tile_size, tiles_x, tiles_y, tile_dir, jobs)
@@ -1299,6 +1283,7 @@ class Main
       y += 1
     end
     File.write(path, lines.join("\n") + "\n")
+    true
   end
 
 end
