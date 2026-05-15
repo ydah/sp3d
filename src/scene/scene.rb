@@ -39,8 +39,8 @@ class Scene
     @sky_enabled = false
     @sky_top = Vec3.new(0.0, 0.0, 0.0)
     @sky_bottom = Vec3.new(0.0, 0.0, 0.0)
-    @triangle_bvh = TriangleBvh.new(@triangles)
-    @sphere_bvh = SphereBvh.new(@spheres)
+    @triangle_bvh = TriangleBvh.new
+    @sphere_bvh = SphereBvh.new
     @format_version = 1
   end
 
@@ -337,7 +337,7 @@ class Scene
   end
 
   def build_acceleration
-    @triangle_bvh = TriangleBvh.new(@triangles)
-    @sphere_bvh = SphereBvh.new(@spheres)
+    @triangle_bvh = TriangleBvh.new
+    @sphere_bvh = SphereBvh.new
   end
 end

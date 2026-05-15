@@ -26,16 +26,13 @@ class TriangleBvh
 
   attr_reader :nodes, :triangles, :leaf_count, :max_depth
 
-  def initialize(triangles)
-    @triangles = triangles
+  def initialize
+    @triangles = []
     @nodes = []
     @leaf_count = 0
     @max_depth = 0
     @bounds_t_min = 0.0
     @bounds_t_max = 0.0
-    if @triangles.length > 0
-      build_range(0, @triangles.length, 0)
-    end
   end
 
   def ready?

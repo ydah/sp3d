@@ -143,36 +143,9 @@ class RayRenderer
   end
 
   def trace_spheres(ray)
-    bvh = @scene.sphere_bvh
-    if bvh.ready?
-      trace_sphere_bvh(ray, bvh)
-      return
-    end
-    trace_sphere_range(ray, @scene.spheres, 0, @scene.spheres.length)
-  end
-
-  def trace_sphere_bvh(ray, bvh)
-    stack = []
-    stack << 0
-    while stack.length > 0
-      node_index = stack.pop
-      node = bvh.nodes[node_index]
-      @stats.record_sphere_bvh_node_test
-      if bvh.bounds_hit?(node, ray, @trace_hit_t)
-        if node.leaf?
-          @stats.record_sphere_bvh_leaf_test
-          trace_sphere_range(ray, bvh.objects, node.first, node.count)
-        else
-          push_ordered_children(stack, bvh, node, ray, @trace_hit_t)
-        end
-      end
-    end
-  end
-
-  def trace_sphere_range(ray, objects, first, count)
+    objects = @scene.spheres
     i = 0
-    i = first
-    last = first + count
+    last = objects.length
     while i < last
       obj = objects[i]
       @stats.record_intersection
@@ -213,35 +186,9 @@ class RayRenderer
   end
 
   def trace_triangles(ray)
-    bvh = @scene.triangle_bvh
-    if bvh.ready?
-      trace_triangle_bvh(ray, bvh)
-      return
-    end
-    trace_triangle_range(ray, @scene.triangles, 0, @scene.triangles.length)
-  end
-
-  def trace_triangle_bvh(ray, bvh)
-    stack = []
-    stack << 0
-    while stack.length > 0
-      node_index = stack.pop
-      node = bvh.nodes[node_index]
-      @stats.record_bvh_node_test
-      if bvh.bounds_hit?(node, ray, @trace_hit_t)
-        if node.leaf?
-          @stats.record_bvh_leaf_test
-          trace_triangle_range(ray, bvh.triangles, node.first, node.count)
-        else
-          push_ordered_children(stack, bvh, node, ray, @trace_hit_t)
-        end
-      end
-    end
-  end
-
-  def trace_triangle_range(ray, objects, first, count)
-    i = first
-    last = first + count
+    objects = @scene.triangles
+    i = 0
+    last = objects.length
     while i < last
       obj = objects[i]
       @stats.record_intersection
@@ -522,36 +469,9 @@ class RayRenderer
   end
 
   def shadowed_by_spheres?(ray, max_t)
-    bvh = @scene.sphere_bvh
-    if bvh.ready?
-      return shadowed_by_sphere_bvh?(ray, bvh, max_t)
-    end
-    shadowed_by_sphere_range?(ray, @scene.spheres, 0, @scene.spheres.length, max_t)
-  end
-
-  def shadowed_by_sphere_bvh?(ray, bvh, max_t)
-    stack = []
-    stack << 0
-    while stack.length > 0
-      node_index = stack.pop
-      node = bvh.nodes[node_index]
-      @stats.record_sphere_bvh_node_test
-      if bvh.bounds_hit?(node, ray, max_t)
-        if node.leaf?
-          @stats.record_sphere_bvh_leaf_test
-          return true if shadowed_by_sphere_range?(ray, bvh.objects, node.first, node.count, max_t)
-        else
-          push_ordered_children(stack, bvh, node, ray, max_t)
-        end
-      end
-    end
-    false
-  end
-
-  def shadowed_by_sphere_range?(ray, objects, first, count, max_t)
+    objects = @scene.spheres
     i = 0
-    i = first
-    last = first + count
+    last = objects.length
     while i < last
       @stats.record_intersection
       obj = objects[i]
@@ -580,35 +500,9 @@ class RayRenderer
   end
 
   def shadowed_by_triangles?(ray, max_t)
-    bvh = @scene.triangle_bvh
-    if bvh.ready?
-      return shadowed_by_triangle_bvh?(ray, bvh, max_t)
-    end
-    shadowed_by_triangle_range?(ray, @scene.triangles, 0, @scene.triangles.length, max_t)
-  end
-
-  def shadowed_by_triangle_bvh?(ray, bvh, max_t)
-    stack = []
-    stack << 0
-    while stack.length > 0
-      node_index = stack.pop
-      node = bvh.nodes[node_index]
-      @stats.record_bvh_node_test
-      if bvh.bounds_hit?(node, ray, max_t)
-        if node.leaf?
-          @stats.record_bvh_leaf_test
-          return true if shadowed_by_triangle_range?(ray, bvh.triangles, node.first, node.count, max_t)
-        else
-          push_ordered_children(stack, bvh, node, ray, max_t)
-        end
-      end
-    end
-    false
-  end
-
-  def shadowed_by_triangle_range?(ray, objects, first, count, max_t)
-    i = first
-    last = first + count
+    objects = @scene.triangles
+    i = 0
+    last = objects.length
     while i < last
       @stats.record_intersection
       obj = objects[i]
