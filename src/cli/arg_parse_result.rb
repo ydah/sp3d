@@ -1,5 +1,5 @@
 class ArgParseResult
-  attr_accessor :command, :help, :scene_file, :width, :height, :samples, :output, :output_format, :max_depth, :mode, :stats, :is_render, :is_bench, :is_lint, :is_inspect, :bench_runs, :bench_warmups, :shadow_samples, :exposure, :gamma, :tone_map, :seed, :adaptive_threshold
+  attr_accessor :command, :help, :scene_file, :width, :height, :samples, :output, :output_format, :max_depth, :mode, :stats, :is_render, :is_bench, :is_lint, :is_inspect, :bench_runs, :bench_warmups, :shadow_samples, :exposure, :gamma, :tone_map, :seed, :adaptive_threshold, :progress, :sampler, :diffuse_bounces
 
   def initialize
     @help = false
@@ -23,5 +23,8 @@ class ArgParseResult
     @tone_map = "linear"
     @seed = 1_234_567_890
     @adaptive_threshold = 0.0
+    @progress = false
+    @sampler = "random"
+    @diffuse_bounces = 0
   end
 end

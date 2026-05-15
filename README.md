@@ -5,7 +5,7 @@
 ## Features (MVP)
 
 - `.sp3d` scene format parser
-- CLI commands: `render`, `validate`, `bench`, `version`
+- CLI commands: `render`, `validate`, `lint`, `inspect`, `bench`, `version`
 - sphere/plane/triangle intersections
 - pinhole camera and depth of field
 - Lambert diffuse shading
@@ -14,18 +14,18 @@
 - sky gradient backgrounds
 - OBJ/MTL import with `v`, `vt`, `vn`, `usemtl`, `mtllib`, polygon triangulation, and P3 PPM `map_Kd`
 - checker and P3 PPM textures
-- triangle BVH acceleration
+- sphere and triangle BVH acceleration
 - point, directional, and rectangular area lights
-- exposure, gamma, Reinhard tone mapping, deterministic seed, and adaptive sampling
+- exposure, gamma, Reinhard tone mapping, deterministic seed, stratified sampling, diffuse bounces, progress output, and adaptive sampling
 - scene `lint` and `inspect`
-- P3 text PPM output, plus CRuby P6 binary PPM output
+- P3 text PPM output and P6 binary PPM output
 
 ## CLI
 
 ```bash
 ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/spheres.ppm -w 800 -h 600 --samples 1
 ruby build/sp3d_all.rb render scenes/reflections.sp3d -o out/reflections.ppm -w 800 -h 600 --samples 1 --max-depth 2 --shadow-samples 4
-ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced.ppm -w 800 -h 600 --samples 8 --max-depth 4 --shadow-samples 8 --tone-map reinhard --adaptive-threshold 0.01 --seed 42
+ruby build/sp3d_all.rb render scenes/advanced.sp3d -o out/advanced.ppm -w 800 -h 600 --samples 8 --max-depth 4 --shadow-samples 8 --tone-map reinhard --adaptive-threshold 0.01 --sampler stratified --diffuse-bounces 1 --progress --seed 42
 ruby build/sp3d_all.rb validate scenes/spheres.sp3d
 ruby build/sp3d_all.rb lint scenes/advanced.sp3d
 ruby build/sp3d_all.rb inspect scenes/advanced.sp3d
@@ -106,7 +106,7 @@ ruby build/sp3d_all.rb render scenes/spheres.sp3d -o out/cruby.ppm -w 64 -h 64 -
 ruby test/compare_ppm.rb --tolerance 0 out/cruby.ppm out/spinel.ppm
 ```
 
-P6 output is available with `--format p6` on CRuby. Current Spinel file writing is C-string based, so use default `p3` for Spinel binaries.
+P6 output is available with `--format p6` on both CRuby and updated Spinel builds. `make test-spinel-p6` compares CRuby and Spinel P6 output.
 
 With Makefile:
 
@@ -159,6 +159,8 @@ Make targets:
 make test-cruby
 make validate-scenes
 make test-spinel
+make test-spinel-p6
 make test-suite
 make full-check
+make check
 ```

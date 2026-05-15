@@ -7,6 +7,7 @@ class ArgParser
   MAX_SAMPLES = 1024
   MAX_BENCH_RUNS = 100
   MAX_SHADOW_SAMPLES = 64
+  MAX_DIFFUSE_BOUNCES = 8
 
   def parse
     arg_error("missing command") if ARGV.length == 0
@@ -115,6 +116,20 @@ class ArgParser
         arg_error("--adaptive-threshold requires value") if i >= ARGV.length
         result.adaptive_threshold = parse_float(ARGV[i], "adaptive-threshold")
         arg_error("adaptive-threshold must be >= 0") if result.adaptive_threshold < 0.0
+      when "--sampler"
+        i += 1
+        arg_error("--sampler requires value") if i >= ARGV.length
+        sampler = ARGV[i]
+        arg_error("unsupported sampler: #{sampler}") unless sampler == "random" || sampler == "stratified"
+        result.sampler = sampler
+      when "--diffuse-bounces"
+        i += 1
+        arg_error("--diffuse-bounces requires value") if i >= ARGV.length
+        result.diffuse_bounces = parse_int(ARGV[i], "diffuse-bounces")
+        arg_error("diffuse-bounces must be >= 0") if result.diffuse_bounces < 0
+        arg_error("diffuse-bounces too large") if result.diffuse_bounces > MAX_DIFFUSE_BOUNCES
+      when "--progress"
+        result.progress = true
       when "--runs"
         i += 1
         arg_error("--runs requires value") if i >= ARGV.length
@@ -160,6 +175,9 @@ class ArgParser
         --seed N             deterministic random seed
         --adaptive-threshold N
                             stop pixel sampling early when luminance range is below N
+        --sampler MODE       random or stratified (default: random)
+        --diffuse-bounces N  simple diffuse indirect bounces (default: 0)
+        --progress           print row progress while rendering
         --mode MODE          ray (default: ray)
         --stats              print rendering statistics
 
@@ -216,5 +234,8 @@ class ArgParser
     result.tone_map = "linear"
     result.seed = 1_234_567_890
     result.adaptive_threshold = 0.0
+    result.progress = false
+    result.sampler = "random"
+    result.diffuse_bounces = 0
   end
 end

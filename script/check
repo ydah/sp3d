@@ -1,0 +1,13 @@
+#!/bin/sh
+set -eu
+
+ruby build/bundle.rb > build/sp3d_all.rb
+ruby test/run_tests.rb
+
+if [ -n "${SPINEL_BIN:-}" ]; then
+  make full-check SPINEL_BIN="$SPINEL_BIN"
+elif [ -x "../spinel/spinel" ]; then
+  make full-check SPINEL_BIN="../spinel/spinel"
+else
+  echo "Skipping Spinel full-check: set SPINEL_BIN or build ../spinel/spinel"
+fi

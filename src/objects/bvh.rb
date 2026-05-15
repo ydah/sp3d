@@ -24,15 +24,17 @@ class TriangleBvh
   LEAF_SIZE = 4
   EPSILON = 1e-9
 
-  attr_reader :nodes, :triangles
+  attr_reader :nodes, :triangles, :leaf_count, :max_depth
 
   def initialize(triangles)
     @triangles = triangles
     @nodes = []
+    @leaf_count = 0
+    @max_depth = 0
     @bounds_t_min = 0.0
     @bounds_t_max = 0.0
     if @triangles.length > 0
-      build_range(0, @triangles.length)
+      build_range(0, @triangles.length, 0)
     end
   end
 
@@ -42,6 +44,10 @@ class TriangleBvh
 
   def node_count
     @nodes.length
+  end
+
+  def objects
+    @triangles
   end
 
   def bounds_hit?(node, ray, max_t)
@@ -55,7 +61,8 @@ class TriangleBvh
 
   private
 
-  def build_range(first, count)
+  def build_range(first, count, depth)
+    @max_depth = depth if depth > @max_depth
     node_index = @nodes.length
     node = BvhNode.new
     @nodes << node
@@ -66,15 +73,16 @@ class TriangleBvh
       node.count = count
       node.left = -1
       node.right = -1
+      @leaf_count += 1
       return node_index
     end
 
-    axis = longest_axis(node)
+    axis = best_axis(first, count, node)
     sort_range_by_axis(first, count, axis)
     left_count = count / 2
     right_count = count - left_count
-    node.left = build_range(first, left_count)
-    node.right = build_range(first + left_count, right_count)
+    node.left = build_range(first, left_count, depth + 1)
+    node.right = build_range(first + left_count, right_count, depth + 1)
     node.first = -1
     node.count = 0
     node_index
@@ -117,6 +125,55 @@ class TriangleBvh
     return 0 if dx >= dy && dx >= dz
     return 1 if dy >= dz
     2
+  end
+
+  def best_axis(first, count, node)
+    best_axis_value = longest_axis(node)
+    best_cost = 1.0e100
+    axis = 0
+    while axis < 3
+      sort_range_by_axis(first, count, axis)
+      mid = count / 2
+      cost = split_cost(first, mid, count - mid)
+      if cost < best_cost
+        best_cost = cost
+        best_axis_value = axis
+      end
+      axis += 1
+    end
+    best_axis_value
+  end
+
+  def split_cost(first, left_count, right_count)
+    left_area = range_surface_area(first, left_count)
+    right_area = range_surface_area(first + left_count, right_count)
+    left_area * left_count.to_f + right_area * right_count.to_f
+  end
+
+  def range_surface_area(first, count)
+    tri = @triangles[first]
+    min_x = tri.min_x
+    min_y = tri.min_y
+    min_z = tri.min_z
+    max_x = tri.max_x
+    max_y = tri.max_y
+    max_z = tri.max_z
+    i = first + 1
+    last = first + count
+    while i < last
+      tri = @triangles[i]
+      min_x = tri.min_x if tri.min_x < min_x
+      min_y = tri.min_y if tri.min_y < min_y
+      min_z = tri.min_z if tri.min_z < min_z
+      max_x = tri.max_x if tri.max_x > max_x
+      max_y = tri.max_y if tri.max_y > max_y
+      max_z = tri.max_z if tri.max_z > max_z
+      i += 1
+    end
+    dx = max_x - min_x
+    dy = max_y - min_y
+    dz = max_z - min_z
+    2.0 * (dx * dy + dx * dz + dy * dz)
   end
 
   def sort_range_by_axis(first, count, axis)
@@ -163,4 +220,7 @@ class TriangleBvh
     return false if @bounds_t_max < @bounds_t_min
     true
   end
+end
+
+class SphereBvh < TriangleBvh
 end

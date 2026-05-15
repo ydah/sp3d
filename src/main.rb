@@ -21,7 +21,7 @@ class Main
 
     if args.command == "version"
       puts "sp3d #{Sp3d::VERSION}"
-      exit(EXIT_SUCCESS)
+      return EXIT_SUCCESS
     end
 
     if args.command == "validate" || args.command == "lint" || args.command == "inspect"
@@ -35,7 +35,7 @@ class Main
       else
         puts "ok"
       end
-      exit(EXIT_SUCCESS)
+      return EXIT_SUCCESS
     end
 
     if args.is_render || args.is_bench
@@ -67,6 +67,11 @@ class Main
       seed = 1_234_567_890 if seed == 0
       adaptive_threshold = args.adaptive_threshold
       adaptive_threshold = 0.0 if adaptive_threshold < 0.0
+      progress = args.progress
+      sampler = args.sampler.to_s
+      sampler = "random" if sampler.empty?
+      diffuse_bounces = args.diffuse_bounces
+      diffuse_bounces = 0 if diffuse_bounces < 0
       bench_runs = args.bench_runs
       bench_runs = 5 if bench_runs <= 0
       bench_warmups = args.bench_warmups
@@ -90,9 +95,9 @@ class Main
         run_bench(
           scene, width, height, samples, max_depth, mode, shadow_samples,
           bench_runs, bench_warmups, exposure, gamma,
-          tone_map, seed, adaptive_threshold
+          tone_map, seed, adaptive_threshold, sampler, diffuse_bounces
         )
-        exit(EXIT_SUCCESS)
+        return EXIT_SUCCESS
       end
 
       renderer = RayRenderer.new(
@@ -108,58 +113,61 @@ class Main
         gamma,
         tone_map,
         seed,
-        adaptive_threshold
+        adaptive_threshold,
+        progress,
+        sampler,
+        diffuse_bounces
       )
 
       image = renderer.render
       if is_render
         if !PPMWriter.write(image, output, output_format)
           puts("failed to write output: #{output}")
-          exit(EXIT_OUTPUT_ERROR)
+          return EXIT_OUTPUT_ERROR
         end
       end
 
-      print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples, exposure, gamma, tone_map, adaptive_threshold) if stats
-      exit(EXIT_SUCCESS)
+      print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples, exposure, gamma, tone_map, adaptive_threshold, sampler, diffuse_bounces) if stats
+      return EXIT_SUCCESS
     end
 
     puts parser.print_usage
-    exit(EXIT_ARGUMENT_ERROR)
+    return EXIT_ARGUMENT_ERROR
   rescue ArgParseError => e
     puts(e.message)
     puts parser.print_usage if e.message.include?("help") || e.message.include?("command")
-    exit(EXIT_ARGUMENT_ERROR)
+    return EXIT_ARGUMENT_ERROR
   rescue SceneFileError => e
     puts(e.message)
-    exit(EXIT_FILE_ERROR)
+    return EXIT_FILE_ERROR
   rescue SceneParseError => e
     puts(e.message)
-    exit(EXIT_SCENE_ERROR)
+    return EXIT_SCENE_ERROR
   rescue SceneValidationError => e
     puts(e.message)
-    exit(EXIT_SCENE_ERROR)
+    return EXIT_SCENE_ERROR
   rescue StandardError => e
     message = e.message.to_s
     if message.start_with?("ARG: ")
       clean = message[5, message.length - 5]
       puts(clean)
       puts parser.print_usage if clean.include?("help") || clean.include?("command")
-      exit(EXIT_ARGUMENT_ERROR)
+      return EXIT_ARGUMENT_ERROR
     elsif message.start_with?("FILE: ")
       puts(message[6, message.length - 6])
-      exit(EXIT_FILE_ERROR)
+      return EXIT_FILE_ERROR
     elsif message.start_with?("SCENE: ")
       puts(message[7, message.length - 7])
-      exit(EXIT_SCENE_ERROR)
+      return EXIT_SCENE_ERROR
     end
     puts(message)
-    exit(EXIT_RENDER_ERROR)
+    return EXIT_RENDER_ERROR
   end
 
-  def self.run_bench(scene, width, height, samples, max_depth, mode, shadow_samples, runs, warmups, exposure, gamma, tone_map, seed, adaptive_threshold)
+  def self.run_bench(scene, width, height, samples, max_depth, mode, shadow_samples, runs, warmups, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces)
     i = 0
     while i < warmups
-      renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, true, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold)
+      renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, true, shadow_samples, exposure, gamma, tone_map, seed, adaptive_threshold, false, sampler, diffuse_bounces)
       renderer.render
       i += 1
     end
@@ -180,7 +188,7 @@ class Main
     total_pixels = 0
     i = 0
     while i < runs
-      renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, true, shadow_samples, exposure, gamma, tone_map, seed + i, adaptive_threshold)
+      renderer = RayRenderer.new(scene, width, height, samples, max_depth, mode, true, shadow_samples, exposure, gamma, tone_map, seed + i, adaptive_threshold, false, sampler, diffuse_bounces)
       renderer.render
       run_stats = RenderStats.new
       run_stats = renderer.stats
@@ -229,6 +237,8 @@ class Main
     puts "gamma=#{format_float(gamma)}"
     puts "tone_map=#{tone_map}"
     puts "adaptive_threshold=#{format_float(adaptive_threshold)}"
+    puts "sampler=#{sampler}"
+    puts "diffuse_bounces=#{diffuse_bounces}"
     puts "elapsed_min=#{format_float(elapsed_min)}s"
     puts "elapsed_avg=#{format_float(elapsed_avg)}s"
     puts "elapsed_median=#{format_float(elapsed_median)}s"
@@ -247,7 +257,7 @@ class Main
     puts "ray_rate=#{format_float(rays_per_sec)}"
   end
 
-  def self.print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples, exposure, gamma, tone_map, adaptive_threshold)
+  def self.print_stats(renderer, width, height, samples, max_depth, mode, shadow_samples, exposure, gamma, tone_map, adaptive_threshold, sampler, diffuse_bounces)
     stats = RenderStats.new
     stats = renderer.stats
     elapsed = stats.elapsed
@@ -270,6 +280,8 @@ class Main
     puts "gamma=#{format_float(gamma)}"
     puts "tone_map=#{tone_map}"
     puts "adaptive_threshold=#{format_float(adaptive_threshold)}"
+    puts "sampler=#{sampler}"
+    puts "diffuse_bounces=#{diffuse_bounces}"
     puts "rays=#{stats.rays}"
     puts "primary_rays=#{stats.primary_rays}"
     puts "secondary_rays=#{stats.secondary_rays}"
@@ -278,6 +290,8 @@ class Main
     puts "samples_taken=#{stats.samples}"
     puts "bvh_node_tests=#{stats.bvh_node_tests}"
     puts "bvh_leaf_tests=#{stats.bvh_leaf_tests}"
+    puts "sphere_bvh_node_tests=#{stats.sphere_bvh_node_tests}"
+    puts "sphere_bvh_leaf_tests=#{stats.sphere_bvh_leaf_tests}"
     puts "hits=#{stats.hit_count}"
     puts "pixels=#{stats.pixels}"
     puts "elapsed=#{format_float(elapsed)}s"
@@ -301,7 +315,13 @@ class Main
     puts "planes=#{scene.planes.length}"
     puts "triangles=#{scene.triangles.length}"
     puts "triangle_bvh_nodes=#{scene.triangle_bvh.node_count}"
+    puts "triangle_bvh_leaves=#{scene.triangle_bvh.leaf_count}"
+    puts "triangle_bvh_depth=#{scene.triangle_bvh.max_depth}"
+    puts "sphere_bvh_nodes=#{scene.sphere_bvh.node_count}"
+    puts "sphere_bvh_leaves=#{scene.sphere_bvh.leaf_count}"
+    puts "sphere_bvh_depth=#{scene.sphere_bvh.max_depth}"
     puts "lights=#{scene.point_lights.length + scene.directional_lights.length + scene.area_lights.length}"
+    print_lint_warnings(scene)
   end
 
   def self.print_scene_inspect(scene)
@@ -317,11 +337,53 @@ class Main
     puts "planes=#{scene.planes.length}"
     puts "triangles=#{scene.triangles.length}"
     puts "triangle_bvh_nodes=#{scene.triangle_bvh.node_count}"
+    puts "triangle_bvh_leaves=#{scene.triangle_bvh.leaf_count}"
+    puts "triangle_bvh_depth=#{scene.triangle_bvh.max_depth}"
+    puts "sphere_bvh_nodes=#{scene.sphere_bvh.node_count}"
+    puts "sphere_bvh_leaves=#{scene.sphere_bvh.leaf_count}"
+    puts "sphere_bvh_depth=#{scene.sphere_bvh.max_depth}"
     puts "point_lights=#{scene.point_lights.length}"
     puts "directional_lights=#{scene.directional_lights.length}"
     puts "area_lights=#{scene.area_lights.length}"
+    i = 0
+    while i < scene.material_count
+      puts "material_#{i}=#{scene.material_name(i)},kind=#{material_kind_name(scene.material_kind(i))},texture=#{scene.material_texture_index(i)}"
+      i += 1
+    end
+    i = 0
+    while i < scene.texture_count
+      texture = scene.texture(i)
+      puts "texture_#{i}=#{texture.name},kind=#{texture.kind},size=#{texture.width}x#{texture.height}"
+      i += 1
+    end
+  end
+
+  def self.print_lint_warnings(scene)
+    i = 0
+    while i < scene.material_count
+      puts "warning=unused_material:#{scene.material_name(i)}" if !scene.material_used?(i)
+      i += 1
+    end
+    i = 0
+    while i < scene.texture_count
+      puts "warning=unused_texture:#{scene.texture_name(i)}" if !scene.texture_used?(i)
+      i += 1
+    end
+    if scene.point_lights.empty? && scene.directional_lights.empty? && scene.area_lights.empty?
+      puts "warning=no_lights"
+    end
+  end
+
+  def self.material_kind_name(kind)
+    return "lambert" if kind == Material::KIND_LAMBERT
+    return "mirror" if kind == Material::KIND_MIRROR
+    return "metal" if kind == Material::KIND_METAL
+    return "glass" if kind == Material::KIND_GLASS
+    return "emissive" if kind == Material::KIND_EMISSIVE
+    "unknown"
   end
 
 end
 
-Main.run_cli
+exit_code = Main.run_cli
+raise "sp3d exited with status #{exit_code}" if exit_code != 0

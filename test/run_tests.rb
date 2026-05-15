@@ -55,13 +55,18 @@ def unit_smoke
   raise "empty mesh output" if mesh_data.empty?
 
   advanced = "#{OUT}/advanced.ppm"
-  run("#{BIN} render scenes/advanced.sp3d -o #{advanced} -w 16 -h 16 --samples 4 --max-depth 4 --shadow-samples 4 --tone-map reinhard --adaptive-threshold 0.01 --seed 42")
+  run("#{BIN} render scenes/advanced.sp3d -o #{advanced} -w 16 -h 16 --samples 4 --max-depth 4 --shadow-samples 4 --tone-map reinhard --adaptive-threshold 0.01 --sampler stratified --diffuse-bounces 1 --seed 42")
   advanced_data = File.read(advanced)
   raise "empty advanced output" if advanced_data.empty?
 end
 
 def bench_smoke
   run("#{BIN} bench scenes/spheres.sp3d -w 8 -h 8 --runs 2 --warmup 1 --stats")
+end
+
+def inspect_smoke
+  run("#{BIN} lint scenes/advanced.sp3d")
+  run("#{BIN} inspect scenes/advanced.sp3d")
 end
 
 def ensure_dir(path)
@@ -78,6 +83,7 @@ def main
   render_and_compare
   unit_smoke
   bench_smoke
+  inspect_smoke
   puts "all tests passed"
 end
 

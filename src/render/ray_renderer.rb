@@ -7,7 +7,8 @@ class RayRenderer
   def initialize(
     scene, width, height, samples, max_depth, mode, _stats_enabled = false,
     shadow_samples = 1, exposure = 1.0, gamma = 2.2, tone_map = "linear",
-    seed = 1_234_567_890, adaptive_threshold = 0.0
+    seed = 1_234_567_890, adaptive_threshold = 0.0, progress = false,
+    sampler = "random", diffuse_bounces = 0
   )
     @scene = scene
     @width = width.to_i
@@ -26,6 +27,11 @@ class RayRenderer
     @tone_map = tone_map.to_s
     @adaptive_threshold = adaptive_threshold.to_f
     @adaptive_threshold = 0.0 if @adaptive_threshold < 0.0
+    @progress = progress
+    @sampler = sampler.to_s
+    @sampler = "random" if @sampler.empty?
+    @diffuse_bounces = diffuse_bounces.to_i
+    @diffuse_bounces = 0 if @diffuse_bounces < 0
     @stats = RenderStats.new
     @rng_state = seed.to_i
     @rng_state = 1_234_567_890 if @rng_state == 0
@@ -52,13 +58,8 @@ class RayRenderer
         max_lum = -NO_HIT_T
         s = 0
         while s < @samples
-          if @samples == 1
-            u = 0.5
-            v = 0.5
-          else
-            u = next_random
-            v = next_random
-          end
+          u = sample_offset_u(s)
+          v = sample_offset_v(s)
 
           lens_u = 0.5
           lens_v = 0.5
@@ -85,6 +86,7 @@ class RayRenderer
         @stats.record_pixel
         x += 1
       end
+      report_progress(y + 1)
       y += 1
     end
 
@@ -121,9 +123,38 @@ class RayRenderer
   end
 
   def trace_spheres(ray)
-    objects = @scene.spheres
+    bvh = @scene.sphere_bvh
+    if bvh.ready?
+      trace_sphere_bvh(ray, bvh)
+      return
+    end
+    trace_sphere_range(ray, @scene.spheres, 0, @scene.spheres.length)
+  end
+
+  def trace_sphere_bvh(ray, bvh)
+    stack = []
+    stack << 0
+    while stack.length > 0
+      node_index = stack.pop
+      node = bvh.nodes[node_index]
+      @stats.record_sphere_bvh_node_test
+      if bvh.bounds_hit?(node, ray, @trace_hit_t)
+        if node.leaf?
+          @stats.record_sphere_bvh_leaf_test
+          trace_sphere_range(ray, bvh.objects, node.first, node.count)
+        else
+          stack << node.left if node.left >= 0
+          stack << node.right if node.right >= 0
+        end
+      end
+    end
+  end
+
+  def trace_sphere_range(ray, objects, first, count)
     i = 0
-    while i < objects.length
+    i = first
+    last = first + count
+    while i < last
       obj = objects[i]
       @stats.record_intersection
       t = obj.intersect(ray)
@@ -231,7 +262,21 @@ class RayRenderer
       return shade_reflective(pos, normal, material_color, color, ray, material_index, depth)
     end
 
+    if material_kind == Material::KIND_LAMBERT
+      color = shade_diffuse_indirect(pos, normal, material_color, color, depth)
+    end
+
     color
+  end
+
+  def shade_diffuse_indirect(pos, normal, material_color, color, depth)
+    return color if @diffuse_bounces <= 0
+    return color if depth + 1 >= @max_depth
+    return color if depth >= @diffuse_bounces
+    bounce_dir = hemisphere_direction(normal)
+    bounce_origin = offset_origin(pos, normal, bounce_dir)
+    bounced = trace_ray(Ray.new(bounce_origin, bounce_dir), depth + 1)
+    color.add(bounced.mul_vec(material_color).mul_scalar(0.35))
   end
 
   def material_surface_color(material_index, hit_u, hit_v)
@@ -416,9 +461,38 @@ class RayRenderer
   end
 
   def shadowed_by_spheres?(ray, max_t)
-    objects = @scene.spheres
+    bvh = @scene.sphere_bvh
+    if bvh.ready?
+      return shadowed_by_sphere_bvh?(ray, bvh, max_t)
+    end
+    shadowed_by_sphere_range?(ray, @scene.spheres, 0, @scene.spheres.length, max_t)
+  end
+
+  def shadowed_by_sphere_bvh?(ray, bvh, max_t)
+    stack = []
+    stack << 0
+    while stack.length > 0
+      node_index = stack.pop
+      node = bvh.nodes[node_index]
+      @stats.record_sphere_bvh_node_test
+      if bvh.bounds_hit?(node, ray, max_t)
+        if node.leaf?
+          @stats.record_sphere_bvh_leaf_test
+          return true if shadowed_by_sphere_range?(ray, bvh.objects, node.first, node.count, max_t)
+        else
+          stack << node.left if node.left >= 0
+          stack << node.right if node.right >= 0
+        end
+      end
+    end
+    false
+  end
+
+  def shadowed_by_sphere_range?(ray, objects, first, count, max_t)
     i = 0
-    while i < objects.length
+    i = first
+    last = first + count
+    while i < last
       @stats.record_intersection
       t = objects[i].intersect(ray)
       if t > EPSILON
@@ -505,6 +579,22 @@ class RayRenderer
     dir.add(jitter.mul_scalar(rough)).normalize
   end
 
+  def hemisphere_direction(normal)
+    z = next_random
+    r = Math.sqrt(1.0 - z * z)
+    phi = 6.283185307179586 * next_random
+    x = Math.cos(phi) * r
+    y = Math.sin(phi) * r
+    tangent = Vec3.new(0.0, 0.0, 0.0)
+    if normal.x > 0.5 || normal.x < -0.5
+      tangent = Vec3.new(0.0, 1.0, 0.0).cross(normal).normalize
+    else
+      tangent = Vec3.new(1.0, 0.0, 0.0).cross(normal).normalize
+    end
+    bitangent = normal.cross(tangent).normalize
+    tangent.mul_scalar(x).add(bitangent.mul_scalar(y)).add(normal.mul_scalar(z)).normalize
+  end
+
   def refract_direction(dir, normal, ior)
     cosi = clamp_scalar(dir.dot(normal), -1.0, 1.0)
     etai = 1.0
@@ -588,5 +678,39 @@ class RayRenderer
   def next_random
     @rng_state = (@rng_state * 1664525 + 1013904223) & 0xffffffff
     ((@rng_state >> 8) & 0xffffff).to_f / 16_777_216.0
+  end
+
+  def sample_offset_u(sample_index)
+    return 0.5 if @samples == 1
+    return next_random if @sampler != "stratified"
+    side = stratified_side
+    sx = sample_index % side
+    (sx.to_f + next_random) / side.to_f
+  end
+
+  def sample_offset_v(sample_index)
+    return 0.5 if @samples == 1
+    return next_random if @sampler != "stratified"
+    side = stratified_side
+    sy = sample_index / side
+    (sy.to_f + next_random) / side.to_f
+  end
+
+  def stratified_side
+    side = 1
+    while side * side < @samples
+      side += 1
+    end
+    side
+  end
+
+  def report_progress(done_rows)
+    return if !@progress
+    step = @height / 10
+    step = 1 if step < 1
+    if done_rows == @height || done_rows % step == 0
+      percent = (done_rows * 100) / @height
+      puts "progress=#{percent}% rows=#{done_rows}/#{@height}"
+    end
   end
 end

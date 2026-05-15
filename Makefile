@@ -14,7 +14,7 @@ endif
 COMPARE = ruby test/compare_ppm.rb
 CHECK_TOLERANCE = 0
 
-.PHONY: bundle native spinel-compile-check run test-cruby test-spinel compare-spheres validate-scenes test-suite full-check clean check-vendor
+.PHONY: bundle native spinel-compile-check run test-cruby test-spinel test-spinel-p6 compare-spheres validate-scenes test-suite full-check clean check-vendor check
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -50,6 +50,12 @@ test-spinel: native
 	./sp3d render scenes/spheres.sp3d -o out/spinel.ppm
 	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/cruby.ppm out/spinel.ppm
 
+test-spinel-p6: native
+	mkdir -p out
+	ruby $(BUNDLE) render scenes/spheres.sp3d -o out/cruby.p6.ppm --format p6
+	./sp3d render scenes/spheres.sp3d -o out/spinel.p6.ppm --format p6
+	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/cruby.p6.ppm out/spinel.p6.ppm
+
 compare-spheres:
 	$(COMPARE) --tolerance $(CHECK_TOLERANCE) out/cruby.ppm out/spinel.ppm
 
@@ -69,7 +75,11 @@ full-check:
 	$(MAKE) spinel-compile-check
 	$(MAKE) validate-scenes
 	$(MAKE) test-spinel
+	$(MAKE) test-spinel-p6
 	$(MAKE) compare-spheres
+
+check:
+	script/check
 
 clean:
 	rm -f $(BUNDLE) sp3d

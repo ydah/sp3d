@@ -2,7 +2,7 @@ class Scene
   attr_accessor :camera, :background
   attr_reader :spheres, :planes, :triangles, :point_lights, :directional_lights, :area_lights
   attr_reader :sky_enabled, :sky_top, :sky_bottom
-  attr_reader :triangle_bvh
+  attr_reader :triangle_bvh, :sphere_bvh
 
   def initialize
     @camera = nil
@@ -30,6 +30,7 @@ class Scene
     @sky_top = Vec3.new(0.0, 0.0, 0.0)
     @sky_bottom = Vec3.new(0.0, 0.0, 0.0)
     @triangle_bvh = TriangleBvh.new(@triangles)
+    @sphere_bvh = SphereBvh.new(@spheres)
   end
 
   def add_material(name, r, g, b, kind, roughness, reflectivity = 0.0, ior = 1.5, emission = 0.0)
@@ -111,6 +112,38 @@ class Scene
     @material_names
   end
 
+  def texture_name(index)
+    @textures[index].name
+  end
+
+  def material_used?(index)
+    i = 0
+    while i < @spheres.length
+      return true if @spheres[i].material_index == index
+      i += 1
+    end
+    i = 0
+    while i < @planes.length
+      return true if @planes[i].material_index == index
+      i += 1
+    end
+    i = 0
+    while i < @triangles.length
+      return true if @triangles[i].material_index == index
+      i += 1
+    end
+    false
+  end
+
+  def texture_used?(index)
+    i = 0
+    while i < @material_texture_indices.length
+      return true if @material_texture_indices[i] == index
+      i += 1
+    end
+    false
+  end
+
   def add_texture(texture)
     if @texture_index_by_name.key?(texture.name)
       raise "duplicate texture: #{texture.name}"
@@ -177,5 +210,6 @@ class Scene
 
   def build_acceleration
     @triangle_bvh = TriangleBvh.new(@triangles)
+    @sphere_bvh = SphereBvh.new(@spheres)
   end
 end

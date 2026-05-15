@@ -2,6 +2,7 @@ class Sphere
   EPSILON = 1e-6
 
   attr_reader :center, :radius, :material_index, :last_hit_pos, :last_hit_normal, :last_hit_u, :last_hit_v
+  attr_reader :min_x, :min_y, :min_z, :max_x, :max_y, :max_z
 
   def initialize(cx, cy, cz, radius, material_index)
     @center = Vec3.new(cx, cy, cz)
@@ -11,6 +12,12 @@ class Sphere
     @last_hit_normal = Vec3.new(0.0, 1.0, 0.0)
     @last_hit_u = 0.0
     @last_hit_v = 0.0
+    @min_x = @center.x - @radius
+    @min_y = @center.y - @radius
+    @min_z = @center.z - @radius
+    @max_x = @center.x + @radius
+    @max_y = @center.y + @radius
+    @max_z = @center.z + @radius
   end
 
   def intersect(ray)
@@ -34,5 +41,11 @@ class Sphere
     @last_hit_u = @last_hit_normal.x * 0.5 + 0.5
     @last_hit_v = @last_hit_normal.z * 0.5 + 0.5
     t
+  end
+
+  def centroid_axis(axis)
+    return @center.x if axis == 0
+    return @center.y if axis == 1
+    @center.z
   end
 end
