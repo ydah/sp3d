@@ -47,5 +47,29 @@ data = parse_json(output, "render error")
 assert(status != 0, "render without scene should fail")
 assert(data["ok"] == false, "error JSON should set ok=false")
 assert(data["error"]["kind"] == "argument", "error JSON should mark argument error")
+assert(data["error"].key?("code"), "error JSON should include stable code")
+
+output, status = run_cli("render", "scenes/spheres.sp3d", "-o", "/tmp/sp3d_json_render.ppm", "-w", "8", "-h", "8", "--samples", "1", "--json")
+data = parse_json(output, "render")
+assert(status == 0, "render JSON failed")
+assert(data["ok"] == true, "render JSON should set ok=true")
+assert(data["output"] == "/tmp/sp3d_json_render.ppm", "render JSON output mismatch")
+assert(data["effective_accel"], "render JSON missing effective_accel")
+
+output, status = run_cli("bench", "scenes/spheres.sp3d", "-w", "4", "-h", "4", "--runs", "1", "--warmup", "0", "--json")
+data = parse_json(output, "bench")
+assert(status == 0, "bench JSON failed")
+assert(data["ok"] == true, "bench JSON should set ok=true")
+assert(data.key?("elapsed_median"), "bench JSON missing elapsed_median")
+
+output, status = run_cli("lint", "scenes/advanced.sp3d", "--json")
+data = parse_json(output, "lint")
+assert(status == 0, "lint JSON failed")
+assert(data["ok"] == true, "lint JSON should set ok=true")
+
+output, status = run_cli("inspect", "scenes/advanced.sp3d", "--json")
+data = parse_json(output, "inspect")
+assert(status == 0, "inspect JSON failed")
+assert(data["camera"]["origin"].is_a?(Array), "inspect JSON missing camera origin")
 
 puts "json_cli_tests=ok"

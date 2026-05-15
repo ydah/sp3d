@@ -18,7 +18,7 @@ BENCH_MAX_REGRESSION ?= 25
 SPINEL_ADVANCED_TOLERANCE ?= 32
 SPINEL_ADVANCED_BASELINE ?= out/spinel_advanced_baseline.tsv
 
-.PHONY: bundle native spinel-compile-check spinel-compat run self-check test-cruby test-cruby-bvh test-json-cli test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff spinel-advanced-baseline spinel-advanced-check compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci ci-cruby ci-spinel ci-release ci-performance full-check clean check-vendor check release release-signed release-check bench-suite bench-history bench-baseline bench-check
+.PHONY: bundle native spinel-compile-check spinel-compat run self-check test-cruby test-cruby-bvh test-json-cli test-malformed-inputs test-spinel test-spinel-p6 test-spinel-cli spinel-advanced-diff spinel-advanced-baseline spinel-advanced-check compare-spheres validate-scenes test-suite golden-check golden-update spinel-golden ci ci-cruby ci-spinel ci-release ci-performance full-check clean check-vendor check release release-signed release-check bench-suite bench-history bench-baseline bench-check
 
 check-vendor:
 	@if [ -z "$(VENDOR)" ]; then \
@@ -111,6 +111,9 @@ test-suite:
 test-json-cli: bundle
 	ruby test/json_cli_tests.rb
 
+test-malformed-inputs: bundle
+	ruby test/malformed_inputs_tests.rb
+
 golden-check: bundle
 	script/golden check
 
@@ -137,6 +140,7 @@ spinel-advanced-check: native
 ci-cruby: bundle
 	$(MAKE) test-suite
 	$(MAKE) test-json-cli
+	$(MAKE) test-malformed-inputs
 	$(MAKE) self-check
 	$(MAKE) test-cruby-bvh
 	$(MAKE) golden-check
