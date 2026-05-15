@@ -33,6 +33,10 @@ class Main
       return run_capabilities
     end
 
+    if args.command == "self-check"
+      return run_self_check
+    end
+
     if args.command == "schema"
       return run_schema
     end
@@ -70,6 +74,10 @@ class Main
         puts stripped
       end
       return EXIT_SUCCESS
+    end
+
+    if args.command == "verify-manifest"
+      return run_verify_manifest(args.scene_file.to_s)
     end
 
     if args.command == "explain-scene"
@@ -130,37 +138,26 @@ class Main
     puts parser.print_usage
     return EXIT_ARGUMENT_ERROR
   rescue ArgParseError => e
-    puts(e.message)
-    puts parser.print_usage if e.message.include?("help") || e.message.include?("command")
-    return EXIT_ARGUMENT_ERROR
+    return emit_error(EXIT_ARGUMENT_ERROR, "argument", e.message, parser)
   rescue SceneFileError => e
-    puts(e.message)
-    return EXIT_FILE_ERROR
+    return emit_error(EXIT_FILE_ERROR, "file", e.message, parser)
   rescue SceneParseError => e
-    puts(e.message)
-    return EXIT_SCENE_ERROR
+    return emit_error(EXIT_SCENE_ERROR, "scene", e.message, parser)
   rescue SceneValidationError => e
-    puts(e.message)
-    return EXIT_SCENE_ERROR
+    return emit_error(EXIT_SCENE_ERROR, "scene", e.message, parser)
   rescue StandardError => e
     message = e.message.to_s
     if message.start_with?("ARG: ")
       clean = message[5, message.length - 5]
-      puts(clean)
-      puts parser.print_usage if clean.include?("help") || clean.include?("command")
-      return EXIT_ARGUMENT_ERROR
+      return emit_error(EXIT_ARGUMENT_ERROR, "argument", clean, parser)
     elsif message.start_with?("FILE: ")
-      puts(message[6, message.length - 6])
-      return EXIT_FILE_ERROR
+      return emit_error(EXIT_FILE_ERROR, "file", message[6, message.length - 6], parser)
     elsif message.start_with?("SCENE: ")
-      puts(message[7, message.length - 7])
-      return EXIT_SCENE_ERROR
+      return emit_error(EXIT_SCENE_ERROR, "scene", message[7, message.length - 7], parser)
     elsif message.start_with?("OUTPUT: ")
-      puts(message[8, message.length - 8])
-      return EXIT_OUTPUT_ERROR
+      return emit_error(EXIT_OUTPUT_ERROR, "output", message[8, message.length - 8], parser)
     end
-    puts(message)
-    return EXIT_RENDER_ERROR
+    return emit_error(EXIT_RENDER_ERROR, "runtime", message, parser)
   end
 
   def self.run_bench(scene, width, height, samples, max_depth, mode, shadow_samples, runs, warmups, exposure, gamma, tone_map, seed, adaptive_threshold, sampler, diffuse_bounces)
@@ -1176,6 +1173,66 @@ class Main
     values
   end
 
+  def self.run_verify_manifest(path)
+    errors = verify_manifest_errors(path)
+    if json_output_requested?
+      puts json_value({ "ok" => errors.empty?, "manifest" => path, "errors" => errors })
+    elsif errors.empty?
+      puts "ok" if !quiet_requested?
+    else
+      i = 0
+      while i < errors.length
+        puts errors[i] if !quiet_requested?
+        i += 1
+      end
+    end
+    errors.empty? ? EXIT_SUCCESS : EXIT_OUTPUT_ERROR
+  end
+
+  def self.verify_manifest_errors(path)
+    errors = []
+    if path.to_s.empty? || !File.exist?(path)
+      errors << "manifest not found: #{path}"
+      return errors
+    end
+    values = read_key_values(path)
+    if values.key?("output")
+      output = values["output"].to_s
+      expected = values["output_checksum"].to_s
+      if output.empty? || !File.exist?(output)
+        errors << "output not found: #{output}"
+      elsif !expected.empty? && expected != "missing" && file_checksum(output) != expected
+        errors << "output checksum mismatch: #{output}"
+      end
+    end
+    if values.key?("image")
+      image = values["image"].to_s
+      expected = values["image_checksum"].to_s
+      if image.empty? || !File.exist?(image)
+        errors << "image not found: #{image}"
+      elsif !expected.empty? && expected != "missing" && file_checksum(image) != expected
+        errors << "image checksum mismatch: #{image}"
+      end
+    end
+    effective = values["effective_accel"].to_s
+    if !effective.empty? && effective != "none" && effective != "bvh"
+      errors << "invalid effective_accel: #{effective}"
+    end
+    dependency_count = values["dependencies"].to_i
+    i = 0
+    while i < dependency_count
+      dep = values["dependency_#{i}_path"].to_s
+      expected = values["dependency_#{i}_checksum"].to_s
+      if dep.empty? || !File.exist?(dep)
+        errors << "dependency not found: #{dep}"
+      elsif !expected.empty? && expected != "missing" && file_checksum(dep) != expected
+        errors << "dependency checksum mismatch: #{dep}"
+      end
+      i += 1
+    end
+    errors
+  end
+
   def self.checksum_data(data)
     hash = 2_166_136_261
     mod = 65_536 * 65_536
@@ -1277,6 +1334,56 @@ class Main
     EXIT_SUCCESS
   end
 
+  def self.run_self_check
+    output = "out/self_check/spheres.ppm"
+    manifest = "out/self_check/spheres.manifest.txt"
+    puts "self_check_step=render" if verbose_requested? && !quiet_requested?
+    status = RenderWorkflow.run_command(
+      "scenes/spheres.sp3d",
+      16,
+      16,
+      1,
+      output,
+      "p3",
+      1,
+      "ray",
+      false,
+      false,
+      1,
+      0,
+      1,
+      1.0,
+      2.2,
+      "linear",
+      1_234_567_890,
+      0.0,
+      false,
+      "random",
+      0,
+      false,
+      manifest,
+      0,
+      0,
+      0,
+      "none",
+      "",
+      false,
+      "auto"
+    )
+    return emit_error(status, "self_check", "render failed", nil) if status != EXIT_SUCCESS
+    puts "self_check_step=verify_manifest" if verbose_requested? && !quiet_requested?
+    errors = verify_manifest_errors(manifest)
+    if errors.length > 0
+      return emit_error(EXIT_OUTPUT_ERROR, "manifest", errors.join("; "), nil)
+    end
+    if json_output_requested?
+      puts json_value({ "ok" => true, "runtime" => spinel_runtime? ? "spinel" : "ruby", "output" => output, "manifest" => manifest })
+    else
+      puts "self_check=ok" if !quiet_requested?
+    end
+    EXIT_SUCCESS
+  end
+
   def self.json_output_requested?
     i = 0
     while i < ARGV.length
@@ -1284,6 +1391,34 @@ class Main
       i += 1
     end
     false
+  end
+
+  def self.quiet_requested?
+    i = 0
+    while i < ARGV.length
+      return true if ARGV[i] == "--quiet"
+      i += 1
+    end
+    false
+  end
+
+  def self.verbose_requested?
+    i = 0
+    while i < ARGV.length
+      return true if ARGV[i] == "--verbose"
+      i += 1
+    end
+    false
+  end
+
+  def self.emit_error(code, kind, message, parser)
+    if json_output_requested?
+      puts json_value({ "ok" => false, "error" => { "kind" => kind, "message" => message }, "exit_code" => code })
+    elsif !quiet_requested?
+      puts(message)
+      puts parser.print_usage if !parser.nil? && (message.include?("help") || message.include?("command"))
+    end
+    code
   end
 
   def self.print_pairs(items)

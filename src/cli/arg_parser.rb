@@ -25,7 +25,7 @@ class ArgParser
       return result
     end
 
-    if command == "doctor" || command == "capabilities"
+    if command == "doctor" || command == "capabilities" || command == "self-check"
       result.is_doctor = command == "doctor"
       return result
     end
@@ -47,7 +47,7 @@ class ArgParser
       result.is_animate = command == "animate"
       i += 1
       result.stats = true if result.is_bench
-    elsif command == "validate" || command == "lint" || command == "inspect" || command == "package" || command == "stitch" || command == "verify-package" || command == "manifest" || command == "explain-scene"
+    elsif command == "validate" || command == "lint" || command == "inspect" || command == "package" || command == "stitch" || command == "verify-package" || command == "manifest" || command == "verify-manifest" || command == "explain-scene"
       if i >= ARGV.length
         arg_error("scene file is required for #{command}")
       end
@@ -66,6 +66,12 @@ class ArgParser
       case arg
       when "--help"
         result.help = true
+      when "--json"
+        # JSON is consumed by Main through ARGV scanning so parse errors can also be JSON.
+      when "--quiet"
+        # Quiet is consumed by Main through ARGV scanning.
+      when "--verbose"
+        # Verbose is consumed by Main through ARGV scanning.
       when "-o", "--output"
         i += 1
         arg_error("-o/--output requires value") if i >= ARGV.length
@@ -335,6 +341,7 @@ class ArgParser
       sp3d package SCENE_FILE -o PACKAGE_DIR [--strict-scene] [--verify] [--lockfile PATH]
       sp3d verify-package PACKAGE_DIR [--strict-scene]
       sp3d manifest MANIFEST_FILE
+      sp3d verify-manifest MANIFEST_FILE [--json]
       sp3d explain-scene SCENE_FILE
       sp3d stitch TILE_PATTERN -o OUTPUT --tiles-x N --tiles-y N [--format p3|p6]
       sp3d bench SCENE_FILE [options]
@@ -343,6 +350,7 @@ class ArgParser
         --max-regression N   accepted regression percentage for suite tooling
       sp3d doctor [--json]
       sp3d capabilities [--json]
+      sp3d self-check [--json] [--verbose]
       sp3d schema [--json]
       sp3d examples
       sp3d version
