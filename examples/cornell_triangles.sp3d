@@ -1,0 +1,25 @@
+format_version 1
+camera 0 1.1 4.6 0 0.65 0 39
+background 0.02 0.02 0.025
+material floor 0.72 0.70 0.64 lambert 1.0
+material ceiling 0.74 0.74 0.72 lambert 1.0
+material back 0.70 0.68 0.62 lambert 1.0
+material left_wall 0.82 0.18 0.14 lambert 1.0
+material right_wall 0.18 0.42 0.82 lambert 1.0
+material white 0.86 0.84 0.78 lambert 0.9
+material glass 0.78 0.92 1.0 glass 0.0 0.04 1.45
+material light_panel 1.0 0.92 0.75 emissive 0.0 0.0 1.0 2.8
+light_area 0 2.35 0 1.0 0 0 0 0 0.7 1.0 0.92 0.75 14.0
+triangle -2 -1 -2 2 -1 -2 2 -1 2 floor
+triangle -2 -1 -2 2 -1 2 -2 -1 2 floor
+triangle -2 2.4 -2 2 2.4 2 2 2.4 -2 ceiling
+triangle -2 2.4 -2 -2 2.4 2 2 2.4 2 ceiling
+triangle -2 -1 -2 2 2.4 -2 2 -1 -2 back
+triangle -2 -1 -2 -2 2.4 -2 2 2.4 -2 back
+triangle -2 -1 2 -2 -1 -2 -2 2.4 -2 left_wall
+triangle -2 -1 2 -2 2.4 -2 -2 2.4 2 left_wall
+triangle 2 -1 -2 2 -1 2 2 2.4 2 right_wall
+triangle 2 -1 -2 2 2.4 2 2 2.4 -2 right_wall
+sphere -0.65 -0.35 -0.55 0.58 white
+sphere 0.75 -0.42 0.20 0.50 glass
+sphere 0.0 2.26 0.0 0.16 light_panel

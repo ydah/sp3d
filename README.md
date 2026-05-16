@@ -128,6 +128,23 @@ Material kinds are `lambert`, `mirror`, `metal`, `glass`, and `emissive`.
 - `scenes/mesh.sp3d`
 - `scenes/advanced.sp3d`
 
+## Examples
+
+Additional focused examples are available in `examples/`:
+
+- `examples/minimal_lit_spheres.sp3d`: starter scene with soft area lighting
+- `examples/material_gallery.sp3d`: diffuse, mirror, metal, glass, and emissive materials
+- `examples/cornell_triangles.sp3d`: Cornell-box style triangle scene
+- `examples/mesh_showcase.sp3d`: bundled OBJ mesh with glass and metal spheres
+
+Render one:
+
+```bash
+ruby build/sp3d_all.rb render examples/material_gallery.sp3d -o out/material_gallery.ppm -w 320 -h 240 --samples 2 --max-depth 3 --shadow-samples 2 --tone-map reinhard --sampler stratified
+```
+
+Use lower settings first for previews. Large CRuby renders can look stalled because progress is only printed after the render finishes.
+
 Generate a simple HTML gallery:
 
 ```bash

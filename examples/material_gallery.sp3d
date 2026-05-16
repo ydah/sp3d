@@ -1,0 +1,18 @@
+format_version 1
+camera 0 1.15 5.8 0 0.0 -0.35 42
+sky 0.35 0.45 0.62 0.04 0.045 0.055
+background 0.025 0.03 0.04
+material floor 0.58 0.56 0.52 lambert 1.0
+material clay 0.88 0.36 0.20 lambert 0.82
+material chrome 0.86 0.90 0.96 mirror 0.0 0.68
+material gold 1.0 0.72 0.28 metal 0.20 0.55
+material glass 0.82 0.94 1.0 glass 0.0 0.04 1.45
+material ember 1.0 0.45 0.12 emissive 0.0 0.0 1.0 1.2
+light_area 0 3.6 1.9 2.6 0 0 0 0 1.4 1.0 0.92 0.82 8.0
+light_point -3.0 2.0 2.2 0.45 0.60 1.0 1.2 0.15
+plane 0 1 0 0 -0.9 0 floor
+sphere -1.65 -0.32 -0.15 0.58 clay
+sphere -0.55 -0.28 -0.35 0.62 chrome
+sphere 0.62 -0.30 -0.35 0.60 gold
+sphere 1.70 -0.32 -0.12 0.58 glass
+sphere 0.0 0.82 -1.35 0.20 ember

@@ -1,0 +1,14 @@
+format_version 1
+preset sky_day
+camera 0 1.15 4.8 0 0.15 -0.85 42
+background 0.03 0.04 0.06
+material floor 0.56 0.55 0.50 lambert 1.0
+material panel_fallback 0.78 0.76 0.70 lambert 0.9
+material blue_glass 0.72 0.88 1.0 glass 0.0 0.04 1.45
+material brass 1.0 0.72 0.30 metal 0.24 0.68
+light_area 0 3.4 1.5 2.2 0 0 0 0 1.4 1.0 0.92 0.82 7.0
+light_point -2.6 2.0 1.8 0.5 0.65 1.0 1.2 0.18
+plane 0 1 0 0 -0.9 0 floor
+mesh_obj ../assets/meshes/textured_panel.obj panel_fallback 1.05 0 -0.48 -1.55
+sphere -0.85 -0.28 -0.35 0.56 blue_glass
+sphere 0.95 -0.34 -0.55 0.48 brass
