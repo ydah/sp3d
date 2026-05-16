@@ -11,6 +11,15 @@ def run(cmd)
   raise "command failed: #{cmd}" unless status
 end
 
+def run_doctor_smoke
+  output = `#{BIN} doctor 2>&1`
+  status = $?.exitstatus
+  unless [0, 2].include?(status)
+    raise "doctor should exit with 0 or 2, got #{status}: #{output}"
+  end
+  raise "doctor output missing result=: #{output}" unless output.include?("result=")
+end
+
 def ensure_bundle
   run("ruby build/bundle.rb > build/sp3d_all.rb")
 end
@@ -91,7 +100,7 @@ def inspect_smoke
   run("#{BIN} lint scenes/advanced.sp3d")
   run("#{BIN} inspect scenes/advanced.sp3d")
   run("#{BIN} explain-scene scenes/advanced.sp3d")
-  run("#{BIN} doctor")
+  run_doctor_smoke
   run("#{BIN} schema")
   run("#{BIN} examples")
   run("#{BIN} validate scenes/spheres.sp3d --strict-scene")

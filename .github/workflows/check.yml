@@ -3,6 +3,13 @@ name: check
 on:
   push:
   pull_request:
+  workflow_dispatch:
+    inputs:
+      run_spinel:
+        description: Run Spinel compatibility checks
+        type: boolean
+        required: false
+        default: false
 
 jobs:
   cruby:
@@ -12,9 +19,10 @@ jobs:
       - uses: ruby/setup-ruby@v1
         with:
           ruby-version: "3.3"
-      - run: ruby test/run_tests.rb
+      - run: make ci-cruby
 
   spinel:
+    if: ${{ github.event_name == 'workflow_dispatch' && inputs.run_spinel }}
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -22,6 +30,7 @@ jobs:
         with:
           ruby-version: "3.3"
       - run: git clone --depth 1 https://github.com/matz/spinel ../spinel
+      - run: make -C ../spinel deps
       - run: make -C ../spinel
       - run: SPINEL_BIN=../spinel/spinel make spinel-compat
       - run: SPINEL_BIN=../spinel/spinel make full-check

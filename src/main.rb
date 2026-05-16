@@ -1921,4 +1921,4 @@ class Main
 end
 
 exit_code = Main.run_cli
-raise "sp3d exited with status #{exit_code}" if exit_code != 0
+exit(exit_code)
